@@ -110,7 +110,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .ev .evt b{color:var(--ac);margin-right:4px}
 .btn.ios{border-color:var(--ac);color:var(--ac)}
 .btn.ios.did{border-color:var(--bd);color:var(--mut)}
-@media(max-width:560px){.ev .btn.ios .lbl{display:none}.ev .btn.sm{min-width:40px;min-height:40px}}
+@media(max-width:560px){#who .lbl{display:none}#who{font-size:12px;max-width:44%;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px}#who .btn.sm{padding:4px 8px;min-height:32px}.logo span{white-space:nowrap}.ev .btn.ios .lbl{display:none}.ev .btn.sm{min-width:40px;min-height:40px}}
 .segs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:4px}
 .seg{font:inherit;font-size:14px;font-weight:700;border:0;background:transparent;color:var(--fg);border-radius:10px;padding:10px 6px;cursor:pointer;min-height:44px}
 .seg.on{background:var(--gold);color:#0f2f2d}
@@ -490,7 +490,7 @@ function render(){
   if (mode === "local") b += '<div class="bn">🧪 <b>Chế độ dùng thử:</b> dữ liệu chỉ lưu trên máy này, không cần mật khẩu. Khi chạy thật, Ban giám đốc cần mật khẩu, cán bộ chỉ chọn tên.</div>';
   if (bootErr) b += '<div class="bn err">'+esc(bootErr)+'</div>';
   $("banner").innerHTML = b;
-  $("who").innerHTML = me ? esc((me.role === "leader" ? "👑 " : "👤 ") + me.name) + ' <button class="btn sm" data-act="logout">Đăng xuất</button>' : "";
+  $("who").innerHTML = me ? esc((me.role === "leader" ? "👑 " : "👤 ") + me.name) + (me.role === "leader" && me.full ? ' <button class="btn sm" data-act="mtab" data-v="bk" aria-label="Sao lưu dữ liệu">💾<span class="lbl"> Sao lưu</span></button>' : '') + ' <button class="btn sm" data-act="logout">Đăng xuất</button>' : "";
   $("app").innerHTML = importList ? importHTML() : !me ? loginHTML() : me.role === "leader" ? leaderShell() : memberHTML();
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) render(); }, 0));
@@ -553,10 +553,11 @@ function leaderShell(){
   if (mtab === "cal") return tabs + calHTML(now);
   if (mtab === "todo") return tabs + todoHTML(now);
   if (mtab === "recv") return tabs + mineHTML();
+  if (mtab === "bk") return tabs + backupHTML();
   const hot = A.filter(x => x.s === "h1");
   const strip = A.length ? '<button class="alert '+(hot.length ? 'r' : 'y')+' strip" data-act="mtab" data-v="cal">📅 '+(hot.length ? '<b>Còn dưới 30 phút:</b> '+hot.map(x => esc(x.v.title)+' ('+esc(hm(x.v))+')').join(", ") : '<b>'+A.length+' lịch</b> sắp đến giờ')+' · Xem lịch ›</button>' : '';
   const strip2 = late.length ? '<button class="alert r strip" data-act="mtab" data-v="todo">⏳ <b>'+late.length+' việc Pending quá hạn</b> chưa hoàn thành: '+late.slice(0,3).map(x => esc(x.v.title)).join(", ")+(late.length > 3 ? '…' : '')+' · Xem ›</button>' : '';
-  return tabs + recvStrip() + strip2 + strip + leaderHTML();
+  return tabs + bkStrip() + recvStrip() + strip2 + strip + leaderHTML();
 }
 
 /* ---------- Lịch công việc của trưởng nhóm ---------- */
@@ -799,6 +800,68 @@ function kidsReport(id){
   const L = []; kids(id, me.email).forEach(([, c]) => parts(c).forEach(x => { if (x.p.report) L.push("- " + nameOf(x.e) + " (" + phongOf(c, x.e) + "): " + x.p.report); }));
   return L.length ? "Kết quả cán bộ thực hiện:\n" + L.join("\n") : "";
 }
+/* ---------- Sao lưu dữ liệu (PGĐ Dungnm) ---------- */
+const BK_DAYS = 7;   // nhắc sao lưu khi quá số ngày này
+function lastBk(){ try { return +localStorage.getItem("gv_bk") || 0; } catch(e){ return 0; } }
+function bkStrip(){
+  const t = lastBk(), d = t ? Math.floor((Date.now() - t) / 864e5) : null;
+  if (d !== null && d < BK_DAYS) return "";
+  return '<button class="alert y strip" data-act="mtab" data-v="bk">💾 '+(d === null ? 'Máy này <b>chưa sao lưu dữ liệu</b> lần nào' : 'Đã <b>'+d+' ngày</b> chưa sao lưu dữ liệu')+' · Sao lưu ngay ›</button>';
+}
+function backupHTML(){
+  const tasks = Object.keys(T).length, ev = Object.values(EV).filter(v => !isTodo(v)).length, td = Object.values(EV).filter(isTodo).length, t = lastBk();
+  return '<div class="card"><h2>💾 Sao lưu dữ liệu</h2>' +
+    '<p>Dữ liệu hiện có: <b>'+tasks+'</b> việc đã giao (của toàn bộ Ban giám đốc và cán bộ giao cho nhau), <b>'+ev+'</b> lịch công việc, <b>'+td+'</b> việc Pending.</p>' +
+    '<p class="mut">Lần sao lưu gần nhất trên máy này: <b>'+(t ? when(t) + ' ' + new Date(t).getFullYear() : 'chưa có')+'</b>. App sẽ nhắc khi quá '+BK_DAYS+' ngày chưa sao lưu.</p>' +
+    '<button class="btn main" data-act="bkx">📊 Tải file Excel</button>' +
+    '<p class="mut" style="margin:6px 0 12px">Để xem, lọc, in: mỗi người nhận một dòng (tiêu đề, người giao, người nhận, phòng, hạn, trạng thái, báo cáo…), kèm trang Lịch công việc và Việc Pending.</p>' +
+    '<button class="btn main" style="background:#fff;color:var(--ac);border-color:var(--ac)" data-act="bkj">🗄️ Tải bản sao lưu đầy đủ (.json)</button>' +
+    '<p class="mut" style="margin:6px 0 0">Giữ nguyên toàn bộ dữ liệu và lịch sử, dùng để <b>khôi phục</b> khi cần. Nên tải cả hai file và cất vào máy tính hoặc ổ lưu trữ của cơ quan.</p>' +
+    '<p class="mut" style="margin:12px 0 0">Trên iPhone: mở app bằng <b>Safari</b> để tải; file nằm trong app <b>Tệp (Files) → Tải về</b>.</p></div>';
+}
+function bkName(ext){ const d = new Date(), p2 = n => String(n).padStart(2, "0"); return "SaoLuu_QuanLyCongViec_" + d.getFullYear() + p2(d.getMonth()+1) + p2(d.getDate()) + "_" + p2(d.getHours()) + p2(d.getMinutes()) + "." + ext; }
+function saveBlob(blob, name){
+  const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function loadXLSX(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    sc.onload = () => ok(window.XLSX); sc.onerror = () => no(new Error("Không tải được thư viện Excel (kiểm tra mạng)")); document.head.appendChild(sc); });
+}
+function bkRows(){
+  const stTxt = p => ({ done:"Hoàn thành", pend:"Chờ duyệt", late:"Quá hạn", today:"Chưa hoàn thành (hạn hôm nay)", soon:"Chưa hoàn thành", doing:"Chưa hoàn thành" })[st(p)];
+  const dt = t => t ? when(t) + "/" + new Date(t).getFullYear() : "";
+  const R = [];
+  Object.entries(T).sort(([,a],[,b]) => (a.createdAt||0) - (b.createdAt||0)).forEach(([id, t]) => {
+    const kind = t.peer ? "Đề nghị của Phòng" : t.fromTask ? "Chuyển tiếp" : (whoIs(t.createdBy) || {}).role === "leader" ? "Chỉ đạo" : "";
+    const to = tGroups(t).map(g => grp(g).name).concat(tPeople(t).map(nameOf)).join(", ");
+    parts(t).forEach(x => R.push({ "Mã việc": id, "Tiêu đề": t.title, "Loại": kind, "Người giao": nameOf(t.createdBy), "Ngày giao": dt(t.createdAt), "Giao cho": to,
+      "Người nhận": nameOf(x.e), "Phòng": phongOf(t, x.e), "Hạn": dueTxt(x.p), "Trạng thái": stTxt(x.p), "Báo cáo": x.p.report || "", "Báo cáo lúc": dt(x.p.reportAt),
+      "Duyệt lúc": dt(x.p.doneAt), "Yêu cầu làm tiếp": x.p.note || "" }));
+  });
+  const ev = (todo) => Object.entries(EV).filter(([,v]) => isTodo(v) === todo).sort(([,a],[,b]) => evAt(a) - evAt(b))
+    .map(([id, v]) => ({ "Nội dung": v.title, "Ngày": dmy(v.date), "Giờ": hm(v), "Trạng thái": v.done ? "Đã xong" : evAt(v) < Date.now() ? "Quá giờ, chưa xong" : "Chưa đến", "Xong lúc": dt(v.doneAt), "Đã đưa vào iPhone": v.icalAt ? "Có" : "" }));
+  return { tasks: R, cal: ev(false), todo: ev(true) };
+}
+async function doBackup(kind){
+  try {
+    if (kind === "json"){
+      const data = { app: "Quan ly cong viec Ben Thanh", version: 1, exportedAt: new Date().toISOString(), exportedBy: me.email, tasks: T, schedule: EV };
+      saveBlob(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), bkName("json"));
+    } else {
+      const X = await loadXLSX(), D = bkRows(), wb = X.utils.book_new();
+      const add = (rows, name, widths) => { const ws = X.utils.json_to_sheet(rows.length ? rows : [{ "Ghi chú": "Chưa có dữ liệu" }]); ws["!cols"] = widths.map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, name); };
+      add(D.tasks, "Cong viec da giao", [10, 40, 16, 18, 14, 28, 20, 18, 20, 24, 50, 14, 14, 30]);
+      add(D.cal, "Lich cong viec", [45, 16, 8, 20, 14, 12]);
+      add(D.todo, "Viec Pending", [45, 16, 8, 20, 14, 12]);
+      saveBlob(new Blob([X.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), bkName("xlsx"));
+    }
+    try { localStorage.setItem("gv_bk", String(Date.now())); } catch(e){}
+    toast(kind === "json" ? "Đã tải bản sao lưu đầy đủ" : "Đã tải file Excel"); render();
+  } catch(e){ toast("Lỗi sao lưu: " + (e.message || e)); }
+}
+
 function bgdTargets(){
   if (!me || me.role !== "leader") return [];
   return people().filter(p => p.role === "leader" && !p.gd && p.email !== me.email);
@@ -1047,6 +1110,8 @@ document.addEventListener("click", async ev => {
   }
 
   // Trưởng nhóm
+  if (a === "bkx"){ doBackup("xlsx"); return; }
+  if (a === "bkj"){ doBackup("json"); return; }
   if (a === "lay"){ lay = b.dataset.v; try { localStorage.setItem("gv_lay", lay); } catch(e){} render(); return; }
   if (a === "xt"){ openT.has(id) ? openT.delete(id) : openT.add(id); render(); return; }
   if (a === "mtab"){ mtab = b.dataset.v; render(); scrollTo(0, 0); return; }
