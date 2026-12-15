@@ -102,6 +102,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .btn.ios{border-color:var(--ac);color:var(--ac)}
 .btn.ios.did{border-color:var(--bd);color:var(--mut)}
 @media(max-width:560px){.ev .btn.ios .lbl{display:none}.ev .btn.sm{min-width:40px;min-height:40px}}
+.segs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:4px}
+.seg{font:inherit;font-size:14px;font-weight:700;border:0;background:transparent;color:var(--fg);border-radius:10px;padding:10px 6px;cursor:pointer;min-height:44px}
+.seg.on{background:var(--gold);color:#0f2f2d}
 .lk{font-size:13px;margin:3px 0 2px;color:var(--fg)}
 .lk .btn{margin-left:4px}
 .btn.give{border-color:var(--gold2);color:#7a5a00}
@@ -200,7 +203,7 @@ const mode = firebaseConfig ? "fb" : "local";
 const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
-let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null;
+let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
 const drafts = {};
@@ -267,9 +270,15 @@ async function initFirebase(){
   const stop = () => { if (unsub){ unsub(); unsub = null; } if (unsubEv){ unsubEv(); unsubEv = null; } for (const k in T) delete T[k]; for (const k in EV) delete EV[k]; };
   const start = () => {
     stop(); if (!me){ render(); return; }
-    const q = me.role === "leader" ? F.collection(db,"tasks") : F.query(F.collection(db,"tasks"), F.where("assignees","array-contains", me.email));
-    unsub = F.onSnapshot(q, s => { for (const k in T) delete T[k]; s.forEach(d => T[d.id] = d.data()); bootErr = ""; render(); },
-      e => { bootErr = "Không đọc được dữ liệu: " + (e.code || e.message) + ". Kiểm tra file firestore.rules."; render(); });
+    const onErr = e => { bootErr = "Không đọc được dữ liệu: " + (e.code || e.message) + ". Kiểm tra file firestore.rules."; render(); };
+    if (me.role === "leader"){
+      unsub = F.onSnapshot(F.collection(db,"tasks"), s => { for (const k in T) delete T[k]; s.forEach(d => T[d.id] = d.data()); bootErr = ""; render(); }, onErr);
+    } else {
+      const A1 = {}, B1 = {}, sync = () => { for (const k in T) delete T[k]; Object.assign(T, A1, B1); bootErr = ""; render(); };
+      const u1 = F.onSnapshot(F.query(F.collection(db,"tasks"), F.where("assignees","array-contains", me.email)), s => { for (const k in A1) delete A1[k]; s.forEach(d => A1[d.id] = d.data()); sync(); }, onErr);
+      const u2 = F.onSnapshot(F.query(F.collection(db,"tasks"), F.where("createdBy","==", me.email)), s => { for (const k in B1) delete B1[k]; s.forEach(d => B1[d.id] = d.data()); sync(); }, onErr);
+      unsub = () => { u1(); u2(); };
+    }
     if (me.role === "leader") unsubEv = F.onSnapshot(F.collection(db,"schedule"), s => { for (const k in EV) delete EV[k]; s.forEach(d => EV[d.id] = d.data()); render(); checkRem(); },
       e => { bootErr = "Không đọc được lịch: " + (e.code || e.message) + ". Kiểm tra file firestore.rules."; render(); });
     view = null; mtab = "tasks"; render();
@@ -299,7 +308,7 @@ async function initFirebase(){
   });
 }
 function initLocal(){
-  const K = "giaoviec_demo_v5";
+  const K = "giaoviec_demo_v6";
   const load = () => { try { const o = JSON.parse(localStorage.getItem(K)); for (const k in T) delete T[k]; Object.assign(T, (o && o.tasks) || {}); for (const k in EV) delete EV[k]; Object.assign(EV, (o && o.sched) || {}); return !!o; } catch(e){ return false; } };
   const persist = () => { try { localStorage.setItem(K, JSON.stringify({ tasks:T, sched:EV })); } catch(e){} render(); };
   const nid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -331,6 +340,9 @@ function initLocal(){
     mk(["xln2"], [], "Rà soát danh sách khoản nợ quá hạn nhóm 2", "Gọi nhắc khách hàng, cập nhật cam kết trả nợ vào file theo dõi.", d(0));
     mk([], ["ha_td"], "Nộp bảng kê chứng từ còn thiếu", "Bổ sung chữ ký khách hàng cho 3 bộ hồ sơ.", d(-3));
     mk(["pasteur"], [], "Tập huấn quy trình mở tài khoản online", "Tất cả cán bộ đọc tài liệu và làm bài kiểm tra.", d(4), t => { rep(t, "nam", "Đã làm bài kiểm tra, đạt 9/10.", 72e5); rep(t, "mai", "Đã hoàn thành tập huấn.", 54e5); ok(t, "mai", 36e5); });
+    const peer = (fromId, ppl, title, due, extra) => { const L2 = Object.keys(T).length; mk([], ppl, title, "", due, extra); const t = T["demo"+L2]; if (t){ t.peer = true; t.createdBy = E(fromId); t.log[0].by = E(fromId); } };
+    peer("myhien", ["thu_bh"], "Tổng hợp danh sách khách hàng đến hạn tất toán sổ tiết kiệm", d(1), t => rep(t, "thu_bh", "Đã tổng hợp 37 khách, file ở thư mục chung.", 18e5));
+    peer("tuananh", ["phuong"], "Gửi mẫu tờ trình mở thẻ cho Tao Đàn", d(-1));
     mk([], ["quyen"], "Báo cáo doanh số tuần 49", "", d(-6), t => { rep(t, "quyen", "Đã gửi báo cáo qua email.", 864e5*6); ok(t, "quyen", 864e5*5); t.doneAt = now-864e5*5; });
     const hhmm = t => String(new Date(t).getHours()).padStart(2,"0")+":"+String(new Date(t).getMinutes()).padStart(2,"0");
     const soon = now + 50*6e4, rnd = Math.ceil(soon/3e5)*3e5;
@@ -615,7 +627,7 @@ function checkRem(){
 setInterval(() => { checkRem(); if (me && me.role === "leader" && !(mtab === "tasks" && view === "new")) render(); }, 30000);
 
 function leaderHTML(){
-  const all = Object.entries(T), inG = ([,t]) => gFilter === "all" || inGroup(t, gFilter);
+  const all = Object.entries(T).filter(([,t]) => !t.peer), inG = ([,t]) => gFilter === "all" || inGroup(t, gFilter);
   const list = all.filter(inG);
   const n = s => list.filter(([,t]) => s === "done" ? tDone(t) : s === "active" ? !tDone(t) : tHas(t, s)).length;
   if (!view) view = n("pend") ? "pend" : "active";
@@ -680,14 +692,14 @@ function leaderCard(id, t){
 }
 
 function newTaskHTML(){
-  const P = people().filter(p => p.role === "member");
+  const P = people().filter(p => p.role === "member" && (me.role === "leader" || p.email !== me.email));
   const byG = Object.keys(GROUPS).map(g => [g, P.filter(p => p.groups[0] === g)]).filter(x => x[1].length);
   const ft = fromTodo && EV[fromTodo];
-  return '<div class="card"><div class="row between"><h2 style="margin:0">➕ Giao việc mới</h2><button class="btn sm" data-act="view" data-v="active">Đóng</button></div>' +
+  return '<div class="card"><div class="row between"><h2 style="margin:0">'+(me.role === "leader" ? "➕ Giao việc mới" : "➕ Giao việc cho đồng nghiệp")+'</h2><button class="btn sm" data-act="view" data-v="active">Đóng</button></div>' +
     (ft ? '<div class="alert y" style="margin:10px 0 0">⏳ Đang giao từ <b>Việc Pending của bạn</b>: “'+esc(ft.title)+'”. Chọn phòng/nhóm hoặc cán bộ cùng thực hiện rồi bấm Giao việc. <button class="btn sm" data-act="unlink">Bỏ liên kết</button></div>' : '') +
     '<label>Giao cho</label><p class="mut" style="margin:2px 0 6px">☑ Tích ô vuông để giao <b>cả phòng/nhóm</b> (cả phòng thấy việc). Bấm vào <b>tên phòng</b> để mở danh sách và chọn từng người (chỉ người được chọn thấy việc).</p>' +
     '<input id="n-q" placeholder="🔍 Tìm tên cán bộ…" style="width:100%">' +
-    '<div class="glist">' + Object.entries(GROUPS).map(([g,G]) => { const mem = G.members.map(id => PEOPLE[id]).filter(Boolean), op = openG.has(g);
+    '<div class="glist">' + Object.entries(GROUPS).map(([g,G]) => { const mem = G.members.map(id => PEOPLE[id]).filter(x => x && (me.role === "leader" || x.email.toLowerCase() !== me.email)), op = openG.has(g);
       return '<div class="gi'+(op ? ' open' : '')+(sel.g.has(g) ? ' all' : '')+'" data-g="'+g+'" style="--c:'+G.color+'">' +
         '<div class="gh"><label class="gc" title="Giao cả '+esc(G.name)+'"><input type="checkbox" class="n-g" value="'+g+'"'+(sel.g.has(g) ? ' checked' : '')+' aria-label="Giao cả '+esc(G.name)+'"></label>' +
         '<button type="button" class="gn" data-act="tg" data-g="'+g+'" aria-expanded="'+op+'"><span>'+G.icon+' <b>'+esc(G.name)+'</b> <span class="mut">· '+mem.length+' người</span> <span class="gp" data-gp="'+g+'"></span></span><span class="car">▸</span></button></div>' +
@@ -701,24 +713,55 @@ function newTaskHTML(){
 
 /* ---------- Màn hình thành viên ---------- */
 function memberHTML(){
+  const mine0 = Object.entries(T).filter(([,t]) => (t.assignees||[]).includes(me.email) && !(t.parts && t.parts[key(me.email)] && t.parts[key(me.email)].state === "done")).length;
+  const given = Object.entries(T).filter(([,t]) => t.peer && t.createdBy === me.email);
+  const waiting = given.filter(([,t]) => tHas(t, "pend")).length, lateG = given.filter(([,t]) => tHas(t, "late")).length;
+  const tab = (v, label, n, red) => '<button class="mt'+((mview === v || (v === "given" && mview === "new")) ? ' on' : '')+'" data-act="mv" data-v="'+v+'">'+label+(n ? ' <span class="badge"'+(red ? '' : ' style="background:var(--ac2)"')+'>'+n+'</span>' : '')+'</button>';
+  const tabs = '<div class="mtabs" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + tab("mine", "📥 Việc tôi được giao", mine0, false) + tab("given", "📤 Việc tôi giao cho đồng nghiệp", waiting, true) + '</div>';
+  if (mview === "new") return tabs + newTaskHTML();
+  if (mview === "given") return tabs + givenHTML(given, waiting, lateG);
+  const strip = waiting ? '<button class="alert y strip" data-act="mv" data-v="given">📤 <b>'+waiting+' báo cáo</b> của đồng nghiệp đang chờ bạn duyệt · Xem ›</button>' : '';
+  return tabs + strip + mineHTML();
+}
+function givenHTML(given, waiting, lateG){
+  const rank = { late:0, pend:1, doing:2, done:3 };
+  const open = given.filter(([,t]) => !tDone(t)).sort(([,a],[,b]) => rank[tStat(a)] - rank[tStat(b)] || String(a.due).localeCompare(String(b.due)));
+  const done = given.filter(([,t]) => tDone(t)).sort(([,a],[,b]) => (b.doneAt||0) - (a.doneAt||0));
+  let h = '<button class="btn main" style="margin:0 0 12px" data-act="view" data-v="new">➕ Giao việc cho đồng nghiệp</button>';
+  h += '<p class="mut" style="margin:0 0 10px">Việc bạn giao cho đồng nghiệp chỉ bạn và người nhận thấy; trưởng nhóm không xem ở màn hình của mình. Bạn là người duyệt báo cáo.</p>';
+  if (lateG) h += '<div class="alert r">🔴 <b>'+lateG+' việc bạn giao đã quá hạn</b> mà người nhận chưa báo cáo.</div>';
+  h += '<h3>📤 Đang thực hiện <span class="mut">· '+open.length+' việc'+(waiting ? ' · '+waiting+' chờ bạn duyệt' : '')+'</span></h3>' +
+    (open.length ? open.map(([id,t]) => leaderCard(id, t)).join("") : '<div class="card empty">Bạn chưa giao việc nào đang chạy.</div>');
+  if (done.length) h += '<details><summary><b>📁 Đã hoàn thành ('+done.length+')</b></summary>'+done.map(([id,t]) => leaderCard(id, t)).join("")+'</details>';
+  return h;
+}
+function mineHTML(){
   const mk = me.email, k = key(mk);
-  const mine = Object.entries(T).filter(([,t]) => (t.assignees||[]).includes(mk)).map(([id,t]) => ({ id, t, p:(t.parts||{})[k] || { state:"doing", due:t.due } }));
+  const mineAll = Object.entries(T).filter(([,t]) => (t.assignees||[]).includes(mk)).map(([id,t]) => ({ id, t, p:(t.parts||{})[k] || { state:"doing", due:t.due } }));
+  const todoAll = mineAll.filter(x => x.p.state === "doing");
+  const lateAll = todoAll.filter(x => st(x.p) === "late"), todayAll = todoAll.filter(x => st(x.p) === "today");
+  const nudges = todoAll.filter(x => x.p.nudgedAt && x.p.nudgedAt > (x.p.seenNudge || 0));
+  const reworks = todoAll.filter(x => x.p.reworkAt && x.p.reworkAt > (x.p.seenRework || 0));
+  // Hai phần: theo chỉ đạo (trưởng nhóm giao) và theo đề nghị của Phòng (cán bộ khác đề nghị)
+  const cnt = peer => { const L = mineAll.filter(x => x.p.state !== "done" && !!x.t.peer === peer); return [L.length, L.filter(x => st(x.p) === "late").length]; };
+  const [nL, lL] = cnt(false), [nP, lP] = cnt(true);
+  const mine = mineAll.filter(x => !!x.t.peer === (msub === "peer"));
   const todo = mine.filter(x => x.p.state === "doing").sort((a,b) => String(a.p.due).localeCompare(String(b.p.due)));
   const pend = mine.filter(x => x.p.state === "pending");
   const done = mine.filter(x => x.p.state === "done").sort((a,b) => (b.p.doneAt||0) - (a.p.doneAt||0));
-  const late = todo.filter(x => st(x.p) === "late"), dueToday = todo.filter(x => st(x.p) === "today");
-  const nudges = todo.filter(x => x.p.nudgedAt && x.p.nudgedAt > (x.p.seenNudge || 0));
-  const reworks = todo.filter(x => x.p.reworkAt && x.p.reworkAt > (x.p.seenRework || 0));
+  const late = todo.filter(x => st(x.p) === "late");
   let h = "";
-  if (late.length) h += '<div class="alert r">⚠️ <b>Bạn có '+late.length+' việc QUÁ HẠN:</b> '+late.map(x => esc(x.t.title)).join(", ")+'. Hoàn thành và gửi báo cáo ngay nhé!</div>';
-  if (dueToday.length) h += '<div class="alert y">🟠 <b>'+dueToday.length+' việc hết hạn hôm nay:</b> '+dueToday.map(x => esc(x.t.title)).join(", ")+'</div>';
+  if (lateAll.length) h += '<div class="alert r">⚠️ <b>Bạn có '+lateAll.length+' việc QUÁ HẠN:</b> '+lateAll.map(x => esc(x.t.title)).join(", ")+'. Hoàn thành và gửi báo cáo ngay nhé!</div>';
+  if (todayAll.length) h += '<div class="alert y">🟠 <b>'+todayAll.length+' việc hết hạn hôm nay:</b> '+todayAll.map(x => esc(x.t.title)).join(", ")+'</div>';
   nudges.forEach(x => h += '<div class="alert y">🔔 <b>'+esc(nameOf(x.t.createdBy))+'</b> nhắc bạn việc “'+esc(x.t.title)+'” ('+when(x.p.nudgedAt)+')<br><button class="btn sm" data-act="seen" data-f="seenNudge" data-v="'+x.p.nudgedAt+'" data-id="'+x.id+'">Đã xem</button></div>');
   reworks.forEach(x => h += '<div class="alert y">↩️ Việc “'+esc(x.t.title)+'” cần <b>làm tiếp</b>, hạn mới '+dmy(x.p.due)+'<br><button class="btn sm" data-act="seen" data-f="seenRework" data-v="'+x.p.reworkAt+'" data-id="'+x.id+'">Đã xem</button></div>');
 
+  const seg = (v, label, n, l) => '<button class="seg'+(msub === v ? ' on' : '')+'" data-act="msub" data-v="'+v+'">'+label+' <span class="mut">('+n+')</span>'+(l ? ' <span class="badge">'+l+'</span>' : '')+'</button>';
+  h += '<div class="segs">' + seg("lead", "🧭 Thực hiện theo chỉ đạo", nL, lL) + seg("peer", "🏢 Thực hiện theo đề nghị của Phòng", nP, lP) + '</div>';
   h += '<div class="stats"><div class="stat"><b>'+todo.length+'</b><span>📌 Cần làm</span></div><div class="stat late"><b>'+late.length+'</b><span>🔴 Quá hạn</span></div>' +
     '<div class="stat pend"><b>'+pend.length+'</b><span>⏳ Chờ duyệt</span></div><div class="stat done"><b>'+done.length+'</b><span>✅ Đã xong</span></div></div>';
-  h += '<h3>📌 Việc cần làm</h3>' + (todo.length ? todo.map(memberCard).join("") : '<div class="card empty">Không còn việc nào cần làm 🎉</div>');
-  if (pend.length) h += '<h3>⏳ Đã báo cáo, chờ trưởng nhóm duyệt</h3>' + pend.map(memberCard).join("");
+  h += '<h3>📌 Việc cần làm</h3>' + (todo.length ? todo.map(memberCard).join("") : '<div class="card empty">'+(msub === "peer" ? "Không còn việc nào theo đề nghị của Phòng 🎉" : "Không còn việc nào theo chỉ đạo 🎉")+'</div>');
+  if (pend.length) h += '<h3>⏳ Đã báo cáo, chờ người giao duyệt</h3>' + pend.map(memberCard).join("");
   const vis = done.filter(x => !x.p.hidden), hid = done.length - vis.length;
   if (done.length){
     h += '<h3>✅ Đã xong</h3>' + (showHidden ? done : vis).map(memberCard).join("");
@@ -731,8 +774,8 @@ function memberCard(x){
   const { id, t, p } = x, s = st(p), k = key(me.email), others = (t.assignees||[]).filter(e => e !== me.email);
   const P = parts(t), nd = P.filter(y => y.p.state === "done").length;
   const team = tGroups(t).length ? ' · Tiến độ chung: <b>'+nd+'/'+P.length+'</b> người xong' : others.length ? ' · Cùng làm: '+others.map(e => esc(nameOf(e))).join(", ") : '';
-  let h = '<div class="card task '+s+'"><div class="row between"><div class="row">'+(tGroups(t).length ? tGroups(t).map(grpTag).join(" ") : '<span class="grp" style="--c:#495057">👤 Việc giao riêng</span>')+'</div>'+stPill(p)+'</div><div class="tt">'+esc(t.title)+'</div>' +
-    '<div class="mut">Giao bởi '+esc(nameOf(t.createdBy))+' · Hạn: <b>'+dmy(p.due)+'</b>'+team+'</div>' +
+  let h = '<div class="card task '+s+'"><div class="row between"><div class="row">'+(tGroups(t).length ? tGroups(t).map(grpTag).join(" ") : (t.peer ? '<span class="grp" style="--c:#9c7a00">🏢 Đề nghị của Phòng</span>' : '<span class="grp" style="--c:#495057">👤 Việc giao riêng</span>'))+'</div>'+stPill(p)+'</div><div class="tt">'+esc(t.title)+'</div>' +
+    '<div class="mut">'+(t.peer ? '🏢 Đề nghị từ: <b>'+esc(nameOf(t.createdBy))+'</b>'+(g0 => g0 ? ' ('+esc(grp(g0).name)+')' : '')((whoIs(t.createdBy) || {}).groups ? whoIs(t.createdBy).groups[0] : null) : 'Giao bởi '+esc(nameOf(t.createdBy)))+' · Hạn: <b>'+dmy(p.due)+'</b>'+team+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   if (p.note && p.state !== "done") h += '<div class="rep note"><small>↩️ Trưởng nhóm yêu cầu</small>'+esc(p.note)+'</div>';
   if (p.report) h += '<div class="rep"><small>📝 Báo cáo của bạn · '+when(p.reportAt)+'</small>'+esc(p.report)+'</div>';
@@ -789,7 +832,7 @@ document.addEventListener("click", async ev => {
   if (a === "unpick"){ pickE = null; loginErr = ""; render(); return; }
   if (a === "login"){ loginErr = ""; const e = $("l-e").value, p = $("l-p").value; if (!p){ loginErr = "Nhập mật khẩu."; render(); return; }
     try { await api.login(e, p); pickE = null; } catch(err){ loginErr = "Sai mật khẩu hoặc tài khoản chưa được tạo trong Firebase."; render(); } return; }
-  if (a === "logout"){ pickE = null; view = null; mtab = "tasks"; open = null; gFilter = "all"; showHidden = false; return api.logout(); }
+  if (a === "logout"){ pickE = null; mview = "mine"; msub = "lead"; fromTodo = null; view = null; mtab = "tasks"; open = null; gFilter = "all"; showHidden = false; return api.logout(); }
   if (a === "open"){ open = { id: id+"|"+k, t: b.dataset.t }; render(); const f = document.querySelector(".form textarea"); if (f) f.focus(); return; }
   if (a === "close"){ open = null; render(); return; }
   if (a === "tg"){ const g = b.dataset.g, el = b.closest(".gi"); openG.has(g) ? openG.delete(g) : openG.add(g);
@@ -797,7 +840,12 @@ document.addEventListener("click", async ev => {
   if (!me) return;
   const now = Date.now();
 
-  if (me.role === "member"){
+  const ownPeer = me.role === "member" && t && t.peer && t.createdBy === me.email;
+  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del"].includes(a)));
+  if (me.role === "member" && !peerAct){
+    if (a === "msub"){ msub = b.dataset.v; open = null; render(); return; }
+    if (a === "mv"){ mview = b.dataset.v; open = null; render(); scrollTo(0, 0); return; }
+    if (a === "view"){ mview = b.dataset.v === "new" ? "new" : "given"; open = null; if (mview === "new"){ sel.g.clear(); sel.p.clear(); } render(); scrollTo(0, 0); return; }
     if (a === "showhid"){ showHidden = !showHidden; render(); return; }
     const mk = key(me.email); if (!t || !(t.assignees||[]).includes(me.email)) return;
     const p = { ...((t.parts||{})[mk] || { state:"doing", due:t.due }) };
@@ -805,7 +853,7 @@ document.addEventListener("click", async ev => {
       const txt = (drafts["r-"+id] ?? (p.state === "pending" ? p.report : "") ?? "").trim().slice(0, 2000);
       if (!txt){ toast("Viết vài dòng báo cáo kết quả nhé"); return; }
       Object.assign(p, { state:"pending", report:txt, reportAt:now }); open = null; delete drafts["r-"+id];
-      return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"report", k:mk, text:txt }), "Đã gửi báo cáo, chờ trưởng nhóm duyệt 👍");
+      return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"report", k:mk, text:txt }), "Đã gửi báo cáo, chờ " + (t.peer ? nameOf(t.createdBy) : "trưởng nhóm") + " duyệt 👍");
     }
     if (a === "hide"){ p.hidden = b.dataset.v === "1"; return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"hide", k:mk }), p.hidden ? "Đã ẩn" : "Đã hiện lại"); }
     if (a === "seen"){ p[b.dataset.f] = +b.dataset.v; return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"seen", k:mk })); }
@@ -852,16 +900,19 @@ document.addEventListener("click", async ev => {
   if (a === "view"){ view = b.dataset.v; open = null; if (view !== "new") fromTodo = null; render(); return; }
   if (a === "gf"){ gFilter = b.dataset.g; render(); return; }
   if (a === "create"){
-    const { gs, ppl, all } = picked();
+    let { gs, ppl, all } = picked();
+    if (me.role === "member"){ all = all.filter(e => e !== me.email); ppl = ppl.filter(e => e !== me.email); }
     const title = $("n-t").value.trim().slice(0, 200), desc = "", due = $("n-due").value;
     if (!all.length){ toast("Tích chọn ít nhất một phòng/nhóm hoặc một người"); return; }
     if (!title){ toast("Nhập tên công việc"); return; }
     if (!due){ toast("Chọn hạn hoàn thành"); return; }
     const P = {}; all.forEach(e => P[key(e)] = { state:"doing", due });
     ["n-t","n-due"].forEach(x => delete drafts[x]); sel.g.clear(); sel.p.clear(); view = "active"; gFilter = "all";
+    if (me.role === "member") mview = "given";
     const src = fromTodo && EV[fromTodo] ? fromTodo : null; fromTodo = null;
     const o = { groups:gs, people:ppl, title, desc, due, assignees:all, parts:P, createdBy:me.email, createdAt:now, log:[{ at:now, by:me.email, t:"assign", due }] };
     if (src) o.fromTodo = src;
+    if (me.role === "member") o.peer = true;
     const msg = "Đã giao việc cho " + (gs.length ? gs.map(g => grp(g).name).join(", ") + (ppl.length ? " + " : "") : "") + ppl.map(nameOf).join(", ");
     return run(api.add(o).then(nid => { if (src && nid) return api.evPatch(src, { taskId: nid }); }), msg);
   }
