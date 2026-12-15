@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Giao việc nhóm</title>
-<meta name="claude:search" content="Ứng dụng giao việc theo nhóm: trưởng nhóm giao việc cho một hoặc nhiều thành viên kèm hạn chót, thành viên bấm Hoàn thành và gửi báo cáo, trưởng nhóm duyệt hoặc yêu cầu làm tiếp và gia hạn. Việc quá hạn hiện màu đỏ và có nhắc nhở; việc đã xong vào thư mục Đã hoàn thành. Giao diện thẻ việc màu ấm, có chế độ dùng thử.">
+<meta name="claude:search" content="Ứng dụng giao việc theo nhóm: lãnh đạo giao việc cho một hoặc nhiều cán bộ kèm hạn chót, thành viên bấm Hoàn thành và gửi báo cáo, lãnh đạo duyệt hoặc yêu cầu làm tiếp và gia hạn. Việc quá hạn hiện màu đỏ và có nhắc nhở; việc đã xong vào thư mục Đã hoàn thành. Giao diện thẻ việc màu ấm, có chế độ dùng thử.">
 <style>
 :root{--bg:#eef6f5;--fg:#0f2f2d;--mut:#4f6b68;--card:#fff;--bd:#cfe2df;--ac:#006b68;--ac2:#00928c;--gold:#ffc20e;--gold2:#f2a900;--ok:#00875a;--warn:#d9480f;--red:#e03131;--org:#e8590c;--blue:#1864ab}
 *{box-sizing:border-box;min-width:0}
@@ -39,6 +39,14 @@ label>input,label>select,label>textarea{width:100%;margin-top:4px}
 .login{max-width:380px;margin:20px auto}
 .login .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .login .pick .btn{padding:12px;font-size:15px;text-align:left}
+.login{max-width:460px}
+.bgd{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0 0}
+.bgd.pgd{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 14px}
+.btn.lb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:12px 6px;font-size:16px;text-align:center;background:var(--ac);color:#fff;border-color:var(--ac);box-shadow:inset 0 -4px 0 var(--gold)}
+.btn.lb small{font-size:12px;font-weight:600;color:var(--gold);white-space:nowrap}
+@media(max-width:420px){.btn.lb small{font-size:11px}.bgd.pgd .btn.lb{font-size:15px}}
+.btn.lb.gd{font-size:19px;min-height:56px}
+.btn.lb.gd small{color:var(--gold)}
 .lg{border:1px solid var(--bd);border-radius:12px;margin-top:6px;padding:0 10px}
 .lg summary{padding:12px 2px;cursor:pointer;color:var(--fg);font-size:15px;margin:0}
 .lg[open] summary{border-bottom:1px solid var(--bd)}
@@ -167,58 +175,129 @@ const firebaseConfig = {
   appId: "1:113482315361:web:baaa4ec950a2947f71dc20"
 };
 
-// Trưởng nhóm (email đăng nhập : tên hiển thị). Phải khớp với danh sách trong file firestore.rules.
-const LEADERS = { "dungnm@congviec.com": "Dungnm" };
-
-// Danh sách cán bộ (mã : tên hiển thị, email đăng nhập). Mỗi người khai báo MỘT lần,
-// người ở nhiều phòng/nhóm thì dùng cùng một mã. Email viết thường, tự đặt, phải khớp tài khoản trong Firebase.
-const PEOPLE = {
-  phuong:   { name: "Phượng",          email: "phuong@congviec.com" },
-  ngoc:     { name: "Ngọc",            email: "ngoc@congviec.com" },
-  huyen_kh: { name: "Huyền (KHCN)",    email: "huyen.khcn@congviec.com" },
-  chau:     { name: "Châu",            email: "chau@congviec.com" },
-  quyen:    { name: "Quyên",           email: "quyen@congviec.com" },
-  trung:    { name: "Trung",           email: "trung@congviec.com" },
-  van:      { name: "Vân",             email: "van@congviec.com" },
-  haiyen:   { name: "Hải Yến",         email: "haiyen@congviec.com" },
-  phiyen:   { name: "Phi Yến",         email: "phiyen@congviec.com" },
-  nghia:    { name: "Nghĩa",           email: "nghia@congviec.com" },
-  truc:     { name: "Trúc",            email: "truc@congviec.com" },
-
-  tuananh:  { name: "Tuấn Anh",        email: "tuananh@congviec.com" },
-  tuanem:   { name: "Tuấn Em",         email: "tuanem@congviec.com" },
-  ha_td:    { name: "Hà",              email: "ha.taodan@congviec.com" },
-  loc:      { name: "Lộc",             email: "loc@congviec.com" },
-  dung_td:  { name: "Dung (Tao Đàn)",  email: "dung.taodan@congviec.com" },
-  camtrinh: { name: "Cẩm Trinh",       email: "camtrinh@congviec.com" },
-
-  myhien:   { name: "Mỹ Hiền",         email: "myhien@congviec.com" },
-  thu_bh:   { name: "Thu",             email: "thu@congviec.com" },
-  truong:   { name: "Trường",          email: "truong@congviec.com" },
-  chu:      { name: "Chữ",             email: "chu@congviec.com" },
-  ha_bh:    { name: "Hà (Bắc Hải)",    email: "ha.bachai@congviec.com" },
-  thuy:     { name: "Thuỷ",            email: "thuy@congviec.com" },
-  tram:     { name: "Trâm",            email: "tram@congviec.com" },
-  trinh:    { name: "Trinh",           email: "trinh@congviec.com" },
-
-  dung_ps:  { name: "Dung (Pasteur)",  email: "dung.pasteur@congviec.com" },
-  nam:      { name: "Nam",             email: "nam@congviec.com" },
-  mai:      { name: "Mai",             email: "mai@congviec.com" },
-  huyen_ps: { name: "Huyền (Pasteur)", email: "huyen.pasteur@congviec.com" },
-  nhat:     { name: "Nhật",            email: "nhat@congviec.com" },
-  trang:    { name: "Trang",           email: "trang@congviec.com" },
-  thu_ps:   { name: "Thư",             email: "thu.pasteur@congviec.com" }
+// Ban giám đốc (email đăng nhập : tên hiển thị). Phải khớp với danh sách trong file firestore.rules.
+// full: true = có thêm "Lịch công việc" và "Việc Pending của tôi". Người còn lại chỉ có "Công việc đã giao".
+// Mỗi người chỉ xem và quản lý việc do chính mình giao.
+const LEADERS = {
+  "tuannh@congviec.com":  { name: "Giám đốc",        gd: true,  full: false },
+  "dungnm@congviec.com":  { name: "PGĐ Dungnm",      full: true  },
+  "vinhbd@congviec.com":  { name: "PGĐ Vinhbd",      full: false },
+  "cuongnv@congviec.com": { name: "PGĐ Cuongnv",     full: false }
 };
 
-// Các Phòng / Nhóm / Tổ / Khối: liệt kê mã cán bộ ở trên.
-// Đổi mã nhóm (khcn, taodan…) sẽ làm việc cũ mất liên kết, chỉ nên đổi "name", "icon", "color", "members".
+// Danh sách cán bộ (mã : tên, email). Mỗi người khai báo MỘT lần; người ở nhiều phòng/nhóm dùng cùng một mã.
+// Cán bộ không đăng nhập bằng mật khẩu: email chỉ là mã định danh, không cần tạo tài khoản.
+// Tên trùng nhau (vd. 3 người tên Trang) sẽ tự hiện kèm phòng: "Trang (KHDN 2)".
+const PEOPLE = {
+  // --- Phòng KHDN 1 ---
+  tai:        { name: "Tài", email: "tai@congviec.com" },
+  hoa_dn1:    { name: "Hoà", email: "hoa.dn1@congviec.com" },
+  hoangyen:   { name: "Hoàng Yến", email: "hoangyen@congviec.com" },
+  phiai:      { name: "Phi Ái", email: "phiai@congviec.com" },
+  bac:        { name: "Bắc", email: "bac@congviec.com" },
+  long:       { name: "Long", email: "long@congviec.com" },
+  // --- Phòng KHDN 2 ---
+  trang_dn2:  { name: "Trang", email: "trang.dn2@congviec.com" },
+  dung_dn2:   { name: "Dung", email: "dung.dn2@congviec.com" },
+  hau:        { name: "Hậu", email: "hau@congviec.com" },
+  khaai:      { name: "Khả Ái", email: "khaai@congviec.com" },
+  duyen_dn2:  { name: "Duyên", email: "duyen.dn2@congviec.com" },
+  hoa:        { name: "Hoa", email: "hoa@congviec.com" },
+  phu:        { name: "Phú", email: "phu@congviec.com" },
+  van_dn2:    { name: "Vân", email: "van.dn2@congviec.com" },
+  nhuy:       { name: "Như Ý", email: "nhuy@congviec.com" },
+  // --- Phòng KHCN ---
+  phuong:     { name: "Phượng", email: "phuong@congviec.com" },
+  ngoc:       { name: "Ngọc", email: "ngoc@congviec.com" },
+  huyen_kh:   { name: "Huyền", email: "huyen.khcn@congviec.com" },
+  chau:       { name: "Châu", email: "chau@congviec.com" },
+  quyen:      { name: "Quyên", email: "quyen@congviec.com" },
+  trung:      { name: "Trung", email: "trung@congviec.com" },
+  van:        { name: "Vân", email: "van@congviec.com" },
+  haiyen:     { name: "Hải Yến", email: "haiyen@congviec.com" },
+  phiyen:     { name: "Phi Yến", email: "phiyen@congviec.com" },
+  nghia:      { name: "Nghĩa", email: "nghia@congviec.com" },
+  truc:       { name: "Trúc", email: "truc@congviec.com" },
+  // --- Phòng GD Tao Đàn ---
+  tuananh:    { name: "Tuấn Anh", email: "tuananh@congviec.com" },
+  tuanem:     { name: "Tuấn Em", email: "tuanem@congviec.com" },
+  ha_td:      { name: "Hà", email: "ha.taodan@congviec.com" },
+  loc:        { name: "Lộc", email: "loc@congviec.com" },
+  dung_td:    { name: "Dung", email: "dung.taodan@congviec.com" },
+  camtrinh:   { name: "Cẩm Trinh", email: "camtrinh@congviec.com" },
+  // --- Phòng GD Bắc Hải ---
+  myhien:     { name: "Mỹ Hiền", email: "myhien@congviec.com" },
+  thu_bh:     { name: "Thu", email: "thu@congviec.com" },
+  truong:     { name: "Trường", email: "truong@congviec.com" },
+  chu:        { name: "Chữ", email: "chu@congviec.com" },
+  ha_bh:      { name: "Hà", email: "ha.bachai@congviec.com" },
+  thuy:       { name: "Thuỷ", email: "thuy@congviec.com" },
+  tram:       { name: "Trâm", email: "tram@congviec.com" },
+  trinh:      { name: "Trinh", email: "trinh@congviec.com" },
+  // --- Phòng GD Pasteur ---
+  dung_ps:    { name: "Dung", email: "dung.pasteur@congviec.com" },
+  nam:        { name: "Nam", email: "nam@congviec.com" },
+  mai:        { name: "Mai", email: "mai@congviec.com" },
+  huyen_ps:   { name: "Huyền", email: "huyen.pasteur@congviec.com" },
+  nhat:       { name: "Nhật", email: "nhat@congviec.com" },
+  trang:      { name: "Trang", email: "trang@congviec.com" },
+  thu_ps:     { name: "Thư", email: "thu.pasteur@congviec.com" },
+  // --- Phòng QTTD ---
+  hang_qt:    { name: "Hằng", email: "hang.qt@congviec.com" },
+  han:        { name: "Hân", email: "han@congviec.com" },
+  dieu:       { name: "Diệu", email: "dieu@congviec.com" },
+  phuong_qt:  { name: "Phương", email: "phuong.qt@congviec.com" },
+  ha_qt:      { name: "Hà", email: "ha.qt@congviec.com" },
+  thao:       { name: "Thảo", email: "thao@congviec.com" },
+  phat:       { name: "Phát", email: "phat@congviec.com" },
+  // --- Phòng GDKH ---
+  luchien:    { name: "Lục Hiền", email: "luchien@congviec.com" },
+  duyen_gd:   { name: "Duyên", email: "duyen.gd@congviec.com" },
+  tuyethanh:  { name: "Tuyết Hạnh", email: "tuyethanh@congviec.com" },
+  oanh:       { name: "Oanh", email: "oanh@congviec.com" },
+  lai:        { name: "Lai", email: "lai@congviec.com" },
+  trang_gd:   { name: "Trang", email: "trang.gd@congviec.com" },
+  phi:        { name: "Phi", email: "phi@congviec.com" },
+  tu:         { name: "Tú", email: "tu@congviec.com" },
+  // --- Phòng QLNB ---
+  maihuong:   { name: "Mai Hương", email: "maihuong@congviec.com" },
+  quehuong:   { name: "Quế Hương", email: "quehuong@congviec.com" },
+  phuong_nb:  { name: "Phương", email: "phuong.nb@congviec.com" },
+  doantram:   { name: "Đoàn Trâm", email: "doantram@congviec.com" },
+  hang_nb:    { name: "Hằng", email: "hang.nb@congviec.com" },
+  nguyen:     { name: "Nguyên", email: "nguyen@congviec.com" },
+  hathanh:    { name: "Hà Thanh", email: "hathanh@congviec.com" },
+  ledung:     { name: "Lê Dũng", email: "ledung@congviec.com" },
+  phungoc:    { name: "Phú Ngọc", email: "phungoc@congviec.com" },
+  hoang:      { name: "Hoàng", email: "hoang@congviec.com" },
+  hop:        { name: "Hợp", email: "hop@congviec.com" },
+  khoa:       { name: "Khoa", email: "khoa@congviec.com" },
+  // --- Phòng QLRR ---
+  phong:      { name: "Phong", email: "phong@congviec.com" },
+  dung_rr:    { name: "Dũng", email: "dung.rr@congviec.com" },
+  thanh:      { name: "Thanh", email: "thanh@congviec.com" },
+  hang_rr:    { name: "Hằng", email: "hang.rr@congviec.com" },
+  tram_rr:    { name: "Trâm", email: "tram.rr@congviec.com" },
+  truong_rr:  { name: "Trường", email: "truong.rr@congviec.com" },
+  vuong:      { name: "Vương", email: "vuong@congviec.com" }
+};
+
+// Các Phòng / Nhóm / Tổ / Khối, theo thứ tự hiển thị. Liệt kê mã cán bộ ở trên.
+// Phòng đầu tiên chứa một người được coi là phòng chính của người đó.
+// Đổi mã nhóm (khcn, taodan…) sẽ làm việc cũ mất liên kết, chỉ nên đổi "name", "short", "icon", "color", "members".
 const GROUPS = {
-  khcn:    { name: "Phòng KHCN",        icon: "🏦", color: "#006b68", members: ["phuong","ngoc","huyen_kh","chau","quyen","trung","van","haiyen","phiyen","nghia","truc"] },
-  taodan:  { name: "Phòng GD Tao Đàn",  icon: "🌳", color: "#0a8754", members: ["tuananh","tuanem","ha_td","loc","dung_td","camtrinh"] },
-  bachai:  { name: "Phòng GD Bắc Hải",  icon: "🌊", color: "#0b7285", members: ["myhien","thu_bh","truong","chu","ha_bh","thuy","tram","trinh"] },
-  pasteur: { name: "Phòng GD Pasteur",  icon: "🏛️", color: "#9c7a00", members: ["dung_ps","nam","mai","huyen_ps","nhat","trang","thu_ps"] },
-  banle:   { name: "Khối bán lẻ",       icon: "🛍️", color: "#d99a00", members: ["phuong","dung_ps","myhien","tuananh"] },
-  xln2:    { name: "Tổ xử lý nợ 2",     icon: "📑", color: "#495057", members: ["tuananh","tuanem"] }
+  khdn1:   { name: "Phòng KHDN 1",      short: "KHDN 1",  icon: "🏢", color: "#005f5c", members: ["tai","hoa_dn1","hoangyen","phiai","bac","long"] },
+  khdn2:   { name: "Phòng KHDN 2",      short: "KHDN 2",  icon: "🏬", color: "#00807a", members: ["trang_dn2","dung_dn2","hau","khaai","duyen_dn2","hoa","phu","van_dn2","nhuy"] },
+  khcn:    { name: "Phòng KHCN",        short: "KHCN",    icon: "🏦", color: "#006b68", members: ["phuong","ngoc","huyen_kh","chau","quyen","trung","van","haiyen","phiyen","nghia","truc"] },
+  taodan:  { name: "Phòng GD Tao Đàn",  short: "Tao Đàn", icon: "🌳", color: "#0a8754", members: ["tuananh","tuanem","ha_td","loc","dung_td","camtrinh"] },
+  bachai:  { name: "Phòng GD Bắc Hải",  short: "Bắc Hải", icon: "🌊", color: "#0b7285", members: ["myhien","thu_bh","truong","chu","ha_bh","thuy","tram","trinh"] },
+  pasteur: { name: "Phòng GD Pasteur",  short: "Pasteur", icon: "🏛️", color: "#9c7a00", members: ["dung_ps","nam","mai","huyen_ps","nhat","trang","thu_ps"] },
+  qttd:    { name: "Phòng QTTD",        short: "QTTD",    icon: "📋", color: "#7a5a00", members: ["hang_qt","han","dieu","phuong_qt","ha_qt","thao","phat"] },
+  gdkh:    { name: "Phòng GDKH",        short: "GDKH",    icon: "🤝", color: "#1c7c54", members: ["luchien","duyen_gd","tuyethanh","oanh","lai","trang_gd","phi","tu"] },
+  qlnb:    { name: "Phòng QLNB",        short: "QLNB",    icon: "🗂️", color: "#3d5a80", members: ["maihuong","quehuong","phuong_nb","doantram","hang_nb","nguyen","hathanh","ledung","phungoc","hoang","hop","khoa"] },
+  qlrr:    { name: "Phòng QLRR",        short: "QLRR",    icon: "🛡️", color: "#5c4d7d", members: ["phong","dung_rr","thanh","hang_rr","tram_rr","truong_rr","vuong"] },
+  banle:   { name: "Khối bán lẻ",       short: "Bán lẻ",  icon: "🛍️", color: "#d99a00", members: ["phuong","dung_ps","myhien","tuananh"] },
+  xln2:    { name: "Tổ xử lý nợ 2",     short: "XLN 2",   icon: "📑", color: "#495057", members: ["tuananh","tuanem"] }
 };
 
 // Báo "sắp đến hạn" khi còn từng này ngày.
@@ -249,9 +328,11 @@ const today = () => ymd();
 
 function people(){
   if (people.c) return people.c;
-  const L = Object.entries(LEADERS).map(([e,n]) => ({ email:e.toLowerCase(), name:n, role:"leader", groups:[] }));
-  Object.entries(PEOPLE).forEach(([id,p]) => L.push({ id, email:p.email.toLowerCase(), name:p.name, role:"member",
-    groups: Object.keys(GROUPS).filter(g => GROUPS[g].members.includes(id)) }));
+  const L = Object.entries(LEADERS).map(([e,v]) => ({ email:e.toLowerCase(), name:v.name, full:!!v.full, gd:!!v.gd, role:"leader", groups:[] }));
+  const cnt = {}; Object.values(PEOPLE).forEach(p => { const n = p.name.toLowerCase(); cnt[n] = (cnt[n] || 0) + 1; });
+  Object.entries(PEOPLE).forEach(([id,p]) => { const groups = Object.keys(GROUPS).filter(g => GROUPS[g].members.includes(id));
+    const g0 = groups[0] && GROUPS[groups[0]], dup = cnt[p.name.toLowerCase()] > 1;
+    L.push({ id, email:p.email.toLowerCase(), name: p.name + (dup && g0 ? " (" + (g0.short || g0.name) + ")" : ""), role:"member", groups }); });
   return people.c = L;
 }
 function whoIs(email){ email = (email||"").toLowerCase(); return people().find(p => p.email === email) || null; }
@@ -310,7 +391,7 @@ async function initFirebase(){
       const u2 = F.onSnapshot(F.query(F.collection(db,"tasks"), F.where("createdBy","==", me.email)), s => { for (const k in B1) delete B1[k]; s.forEach(d => B1[d.id] = d.data()); sync(); }, onErr);
       unsub = () => { u1(); u2(); };
     }
-    if (me.role === "leader") unsubEv = F.onSnapshot(F.collection(db,"schedule"), s => { for (const k in EV) delete EV[k]; s.forEach(d => EV[d.id] = d.data()); render(); checkRem(); },
+    if (me.role === "leader" && me.full) unsubEv = F.onSnapshot(F.collection(db,"schedule"), s => { for (const k in EV) delete EV[k]; s.forEach(d => EV[d.id] = d.data()); render(); checkRem(); },
       e => { bootErr = "Không đọc được lịch: " + (e.code || e.message) + ". Kiểm tra file firestore.rules."; render(); });
     view = null; mtab = "tasks"; render();
   };
@@ -334,12 +415,12 @@ async function initFirebase(){
     if (!u){ me = null; stop(); render(); return; }
     if (u.isAnonymous){ const w = whoIs(getM()); me = w && w.role === "member" ? w : null; }
     else { me = whoIs(u.email);
-      if (!me || me.role !== "leader"){ loginErr = "Tài khoản " + u.email + " không phải trưởng nhóm trong phần CẤU HÌNH."; me = null; A.signOut(auth); return; } }
+      if (!me || me.role !== "leader"){ loginErr = "Tài khoản " + u.email + " không có trong danh sách Ban giám đốc ở phần CẤU HÌNH."; me = null; A.signOut(auth); return; } }
     start();
   });
 }
 function initLocal(){
-  const K = "giaoviec_demo_v6";
+  const K = "giaoviec_demo_v7";
   const load = () => { try { const o = JSON.parse(localStorage.getItem(K)); for (const k in T) delete T[k]; Object.assign(T, (o && o.tasks) || {}); for (const k in EV) delete EV[k]; Object.assign(EV, (o && o.sched) || {}); return !!o; } catch(e){ return false; } };
   const persist = () => { try { localStorage.setItem(K, JSON.stringify({ tasks:T, sched:EV })); } catch(e){} render(); };
   const nid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -358,7 +439,7 @@ function initLocal(){
   addEventListener("storage", e => { if (e.key === K){ load(); render(); } });
   try { const e = sessionStorage.getItem("gv_me"); if (e) me = whoIs(e); } catch(_){}
   function seedDemo(){
-    const L = Object.keys(LEADERS)[0], now = Date.now(), d = n => addDays(today(), n);
+    const L = Object.keys(LEADERS).find(e => LEADERS[e].full) || Object.keys(LEADERS)[0], now = Date.now(), d = n => addDays(today(), n);
     const E = id => PEOPLE[id] ? PEOPLE[id].email.toLowerCase() : null;
     const mk = (groups, ppl, title, desc, due, extra) => { ppl = ppl.map(E).filter(Boolean); groups = groups.filter(g => GROUPS[g]);
       const list = [...new Set([...groups.flatMap(gEmails), ...ppl])]; if (!list.length) return;
@@ -371,6 +452,8 @@ function initLocal(){
     mk(["xln2"], [], "Rà soát danh sách khoản nợ quá hạn nhóm 2", "Gọi nhắc khách hàng, cập nhật cam kết trả nợ vào file theo dõi.", d(0));
     mk([], ["ha_td"], "Nộp bảng kê chứng từ còn thiếu", "Bổ sung chữ ký khách hàng cho 3 bộ hồ sơ.", d(-3));
     mk(["pasteur"], [], "Tập huấn quy trình mở tài khoản online", "Tất cả cán bộ đọc tài liệu và làm bài kiểm tra.", d(4), t => { rep(t, "nam", "Đã làm bài kiểm tra, đạt 9/10.", 72e5); rep(t, "mai", "Đã hoàn thành tập huấn.", 54e5); ok(t, "mai", 36e5); });
+    { const GD = Object.keys(LEADERS)[0], L2 = Object.keys(T).length; mk(["khdn1"], [], "Xây dựng kế hoạch kinh doanh khách hàng doanh nghiệp 2027", "", d(5));
+      const t = T["demo"+L2]; if (t){ t.createdBy = GD; t.log[0].by = GD; } }
     const peer = (fromId, ppl, title, due, extra) => { const L2 = Object.keys(T).length; mk([], ppl, title, "", due, extra); const t = T["demo"+L2]; if (t){ t.peer = true; t.createdBy = E(fromId); t.log[0].by = E(fromId); } };
     peer("myhien", ["thu_bh"], "Tổng hợp danh sách khách hàng đến hạn tất toán sổ tiết kiệm", d(1), t => rep(t, "thu_bh", "Đã tổng hợp 37 khách, file ở thư mục chung.", 18e5));
     peer("tuananh", ["phuong"], "Gửi mẫu tờ trình mở thẻ cho Tao Đàn", d(-1));
@@ -401,7 +484,7 @@ function render(){
   if (ae && ae.closest && ae.closest("#app") && (ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !/checkbox|date|radio/.test(ae.type)))){ pendingRender = true; return; }
   pendingRender = false;
   let b = "";
-  if (mode === "local") b += '<div class="bn">🧪 <b>Chế độ dùng thử:</b> dữ liệu chỉ lưu trên máy này, không cần mật khẩu. Khi chạy thật, trưởng nhóm cần mật khẩu, cán bộ chỉ chọn tên.</div>';
+  if (mode === "local") b += '<div class="bn">🧪 <b>Chế độ dùng thử:</b> dữ liệu chỉ lưu trên máy này, không cần mật khẩu. Khi chạy thật, Ban giám đốc cần mật khẩu, cán bộ chỉ chọn tên.</div>';
   if (bootErr) b += '<div class="bn err">'+esc(bootErr)+'</div>';
   $("banner").innerHTML = b;
   $("who").innerHTML = me ? esc((me.role === "leader" ? "👑 " : "👤 ") + me.name) + ' <button class="btn sm" data-act="logout">Đăng xuất</button>' : "";
@@ -415,16 +498,18 @@ function loginHTML(){
   // Mỗi người hiện dưới phòng/nhóm đầu tiên của mình
   const byG = Object.keys(GROUPS).map(g => [g, P.filter(p => p.role === "member" && p.groups[0] === g)]).filter(x => x[1].length);
   const btn = p => '<button class="btn" data-act="pick" data-e="'+esc(p.email)+'">'+(p.role === "leader" ? "👑 " : "")+esc(p.name)+
-      '<small>'+(p.role === "leader" ? "Trưởng nhóm" : esc(p.groups.map(g => grp(g).name).join(", ")))+'</small></button>';
-  if (mode === "local") return '<div class="card login"><h2>Ai đang dùng?</h2><p class="mut">Chế độ dùng thử: bấm tên để vào.</p><div class="pick">' + leaders.map(btn).join("") + '</div>' +
+      '<small>'+(p.role === "leader" ? "Ban giám đốc" : esc(p.groups.map(g => grp(g).name).join(", ")))+'</small></button>';
+  const lbtn = p => '<button class="btn lb'+(p.gd ? ' gd' : '')+'" data-act="pick" data-e="'+esc(p.email)+'">'+(p.gd ? esc(p.name) : '<small>Phó Giám đốc</small>'+esc(p.name.replace(/^PGĐ\s+/, "")))+'</button>';
+  const bgd = '<div class="bgd">' + leaders.filter(p => p.gd).map(lbtn).join("") + '</div><div class="bgd pgd">' + leaders.filter(p => !p.gd).map(lbtn).join("") + '</div>';
+  if (mode === "local") return '<div class="card login"><h2>Ai đang dùng?</h2><p class="mut">Chế độ dùng thử: bấm tên để vào.</p>' + bgd +
     byG.map(([g, L]) => '<details class="lg"><summary>'+grp(g).icon+' <b>'+esc(grp(g).name)+'</b> <span class="mut">· '+L.length+' người</span></summary><div class="pick">'+L.map(btn).join("")+'</div></details>').join("") + '</div>';
   if (pickE) return '<div class="card login"><h2>👑 '+esc(nameOf(pickE))+' đăng nhập</h2><input type="hidden" id="l-e" value="'+esc(pickE)+'">' +
     '<label>Mật khẩu<input id="l-p" type="password" autocomplete="current-password"></label>' +
     '<button class="btn main" data-act="login">Đăng nhập</button>' +
     (loginErr ? '<p class="mut" style="color:var(--warn)">'+esc(loginErr)+'</p>' : '') +
     '<button class="btn" style="width:100%;margin-top:8px" data-act="unpick">← Chọn người khác</button></div>';
-  return '<div class="card login"><h2>Bạn là ai?</h2><p class="mut">Cán bộ bấm vào phòng rồi chọn tên mình. Trưởng nhóm cần nhập mật khẩu.</p>' +
-    (loginErr ? '<p class="mut" style="color:var(--warn)">'+esc(loginErr)+'</p>' : '') + '<div class="pick">' + leaders.map(btn).join("") + '</div>' +
+  return '<div class="card login"><h2>Bạn là ai?</h2><p class="mut">Cán bộ bấm vào phòng rồi chọn tên mình. Ban giám đốc cần nhập mật khẩu.</p>' +
+    (loginErr ? '<p class="mut" style="color:var(--warn)">'+esc(loginErr)+'</p>' : '') + bgd +
     byG.map(([g, L]) => '<details class="lg"><summary>'+grp(g).icon+' <b>'+esc(grp(g).name)+'</b> <span class="mut">· '+L.length+' người</span></summary><div class="pick">'+L.map(btn).join("")+'</div></details>').join("") +
     '<p class="mut" style="margin-top:12px">Máy sẽ nhớ lựa chọn, lần sau không cần chọn lại.</p></div>';
 }
@@ -448,6 +533,7 @@ const dval = (id, def) => drafts[id] ?? def ?? "";
 /* ---------- Màn hình trưởng nhóm ---------- */
 /* ---------- Trưởng nhóm: hai phần ---------- */
 function leaderShell(){
+  if (!me.full) return '<h2 style="margin:4px 0 12px">📋 Công việc đã giao</h2>' + leaderHTML();
   const now = Date.now(), A = calAlerts(now), TL = todoAlerts(now), late = TL.filter(x => x.s === "past");
   const tab = (v, label, n) => '<button class="mt'+(mtab === v ? ' on' : '')+'" data-act="mtab" data-v="'+v+'">'+label+(n ? ' <span class="badge">'+n+'</span>' : '')+'</button>';
   const tabs = '<div class="mtabs">' + tab("tasks", "📋 Công việc đã giao", 0) + tab("cal", "📅 Lịch công việc", A.length) + tab("todo", "⏳ Việc Pending của tôi", TL.length) + '</div>';
@@ -644,7 +730,7 @@ function fire(v, kind){
 function note(msg, tag){ toast(msg);
   try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Việc Pending", { body: msg, tag }); } catch(e){} }
 function checkRem(){
-  if (!me || me.role !== "leader" || !api) return; const now = Date.now();
+  if (!me || me.role !== "leader" || !me.full || !api) return; const now = Date.now();
   const td = today(), hr = new Date(now).getHours();
   Object.entries(EV).forEach(([id,v]) => { const s = evState(v, now);
     if (isTodo(v)){
@@ -658,7 +744,7 @@ function checkRem(){
 setInterval(() => { checkRem(); if (me && me.role === "leader" && !(mtab === "tasks" && view === "new")) render(); }, 30000);
 
 function leaderHTML(){
-  const all = Object.entries(T).filter(([,t]) => !t.peer), inG = ([,t]) => gFilter === "all" || inGroup(t, gFilter);
+  const all = Object.entries(T).filter(([,t]) => !t.peer && t.createdBy === me.email), inG = ([,t]) => gFilter === "all" || inGroup(t, gFilter);
   const list = all.filter(inG);
   const n = s => list.filter(([,t]) => s === "done" ? tDone(t) : s === "active" ? !tDone(t) : tHas(t, s)).length;
   if (!view) view = n("pend") ? "pend" : "active";
@@ -763,7 +849,7 @@ function newTaskHTML(){
         '<div class="gh"><label class="gc" title="Giao cả '+esc(G.name)+'"><input type="checkbox" class="n-g" value="'+g+'"'+(sel.g.has(g) ? ' checked' : '')+' aria-label="Giao cả '+esc(G.name)+'"></label>' +
         '<button type="button" class="gn" data-act="tg" data-g="'+g+'" aria-expanded="'+op+'"><span>'+G.icon+' <b>'+esc(G.name)+'</b> <span class="mut">· '+mem.length+' người</span> <span class="gp" data-gp="'+g+'"></span></span><span class="car">▸</span></button></div>' +
         '<div class="gm mlist">' + mem.map(p => { const e = p.email.toLowerCase();
-          return '<label data-n="'+esc(p.name.toLowerCase())+'"><input type="checkbox" class="n-p" value="'+esc(e)+'"'+(sel.p.has(e) ? ' checked' : '')+'> '+esc(p.name)+'</label>'; }).join("") + '</div></div>'; }).join("") + '</div>' +
+          return '<label data-n="'+esc(nameOf(e).toLowerCase())+'"><input type="checkbox" class="n-p" value="'+esc(e)+'"'+(sel.p.has(e) ? ' checked' : '')+'> '+esc(nameOf(e))+'</label>'; }).join("") + '</div></div>'; }).join("") + '</div>' +
     '<div class="info" id="n-sum" style="background:#fff6d6;border:1px solid var(--gold);border-radius:12px;padding:10px;margin-top:10px;font-size:15px">Chưa chọn ai.</div>' +
     '<label>Tên công việc<input id="n-t" data-d="n-t" value="'+esc(dval("n-t"))+'" placeholder="VD: Gửi báo giá cho khách A"></label>' +
     '<div class="row2"><label>Ngày hoàn thành<input id="n-due" type="date" data-d="n-due" min="'+today()+'" value="'+esc(dval("n-due", addDays(today(), 3)))+'"></label>' +
@@ -788,7 +874,7 @@ function givenHTML(given, waiting, lateG){
   const open = given.filter(([,t]) => !tDone(t)).sort(([,a],[,b]) => rank[tStat(a)] - rank[tStat(b)] || String(a.due).localeCompare(String(b.due)));
   const done = given.filter(([,t]) => tDone(t)).sort(([,a],[,b]) => (b.doneAt||0) - (a.doneAt||0));
   let h = '<button class="btn main" style="margin:0 0 12px" data-act="view" data-v="new">➕ Giao việc cho đồng nghiệp</button>';
-  h += '<p class="mut" style="margin:0 0 10px">Việc bạn giao cho đồng nghiệp chỉ bạn và người nhận thấy; trưởng nhóm không xem ở màn hình của mình. Bạn là người duyệt báo cáo.</p>';
+  h += '<p class="mut" style="margin:0 0 10px">Việc bạn giao cho đồng nghiệp chỉ bạn và người nhận thấy; Ban giám đốc không xem ở màn hình của mình. Bạn là người duyệt báo cáo.</p>';
   if (lateG) h += '<div class="alert r">🔴 <b>'+lateG+' việc bạn giao đã quá hạn</b> mà người nhận chưa báo cáo.</div>';
   h += '<h3>📤 Đang thực hiện <span class="mut">· '+open.length+' việc'+(waiting ? ' · '+waiting+' chờ bạn duyệt' : '')+'</span></h3>' +
     (open.length ? open.map(([id,t]) => leaderCard(id, t)).join("") : '<div class="card empty">Bạn chưa giao việc nào đang chạy.</div>');
@@ -837,7 +923,7 @@ function memberCard(x){
   let h = '<div class="card task '+s+'"><div class="row between"><div class="row">'+(tGroups(t).length ? tGroups(t).map(grpTag).join(" ") : (t.peer ? '<span class="grp" style="--c:#9c7a00">🏢 Đề nghị của Phòng</span>' : '<span class="grp" style="--c:#495057">👤 Việc giao riêng</span>'))+'</div>'+stPill(p)+'</div><div class="tt">'+esc(t.title)+'</div>' +
     '<div class="mut">'+(t.peer ? '🏢 Đề nghị từ: <b>'+esc(nameOf(t.createdBy))+'</b>'+(g0 => g0 ? ' ('+esc(grp(g0).name)+')' : '')((whoIs(t.createdBy) || {}).groups ? whoIs(t.createdBy).groups[0] : null) : 'Giao bởi '+esc(nameOf(t.createdBy)))+' · Hạn: <b>'+dueTxt(p)+'</b>'+team+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
-  if (p.note && p.state !== "done") h += '<div class="rep note"><small>↩️ Trưởng nhóm yêu cầu</small>'+esc(p.note)+'</div>';
+  if (p.note && p.state !== "done") h += '<div class="rep note"><small>↩️ '+esc(nameOf(t.createdBy))+' yêu cầu</small>'+esc(p.note)+'</div>';
   if (p.report) h += '<div class="rep"><small>📝 Báo cáo của bạn · '+when(p.reportAt)+'</small>'+esc(p.report)+'</div>';
   if (p.state === "done") h += '<div class="mut">✅ Được duyệt '+when(p.doneAt)+'</div><div class="acts"><button class="btn sm" data-act="hide" data-id="'+id+'" data-v="'+(p.hidden ? 0 : 1)+'">'+(p.hidden ? "Hiện lại" : "🙈 Ẩn việc này")+'</button></div>';
   else if (open && open.id === id+"|"+k){
@@ -913,7 +999,7 @@ document.addEventListener("click", async ev => {
       const txt = (drafts["r-"+id] ?? (p.state === "pending" ? p.report : "") ?? "").trim().slice(0, 2000);
       if (!txt){ toast("Viết vài dòng báo cáo kết quả nhé"); return; }
       Object.assign(p, { state:"pending", report:txt, reportAt:now }); open = null; delete drafts["r-"+id];
-      return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"report", k:mk, text:txt }), "Đã gửi báo cáo, chờ " + (t.peer ? nameOf(t.createdBy) : "trưởng nhóm") + " duyệt 👍");
+      return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"report", k:mk, text:txt }), "Đã gửi báo cáo, chờ " + nameOf(t.createdBy) + " duyệt 👍");
     }
     if (a === "hide"){ p.hidden = b.dataset.v === "1"; return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"hide", k:mk }), p.hidden ? "Đã ẩn" : "Đã hiện lại"); }
     if (a === "seen"){ p[b.dataset.f] = +b.dataset.v; return run(api.patch(id, { ["parts."+mk]: p }, { at:now, by:me.email, t:"seen", k:mk })); }
