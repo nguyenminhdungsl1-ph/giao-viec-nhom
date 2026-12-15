@@ -239,20 +239,24 @@ function inGroup(t, g){ return tGroups(t).includes(g) || tPeople(t).some(e => gE
 function toTags(t){ return tGroups(t).map(grpTag).join(" ") + (tPeople(t).length ? ' <span class="grp" style="--c:#495057">👤 '+tPeople(t).map(e => esc(nameOf(e))).join(", ")+'</span>' : ''); }
 
 // Trạng thái phần việc của một thành viên
+function dueAt(p){ const [y,m,d] = String(p.due).split("-").map(Number), [hh,mm] = (p.dueH || "23:59").split(":").map(Number); return new Date(y, m-1, d, hh, mm).getTime(); }
+function dueTxt(p){ return (p.dueH ? p.dueH + " " : "") + dmy(p.due); }
 function st(p){
   if (!p) return "doing";
   if (p.state === "done") return "done";
   if (p.state === "pending") return "pend";
+  if (Date.now() > dueAt(p)) return "late";
   const d = diffDays(today(), p.due);
-  return d < 0 ? "late" : d === 0 ? "today" : d <= SOON_DAYS ? "soon" : "doing";
+  return d === 0 ? "today" : d <= SOON_DAYS ? "soon" : "doing";
 }
 function stPill(p){
-  const s = st(p), d = p && p.due ? diffDays(today(), p.due) : 0;
-  const txt = { done:"✅ Đã xong", pend:"⏳ Chờ duyệt", late:"🔴 Quá hạn "+(-d)+" ngày", today:"🟠 Hết hạn hôm nay", soon:"🟡 Còn "+d+" ngày", doing:"Còn "+d+" ngày" }[s];
+  const s = st(p), d = p && p.due ? diffDays(today(), p.due) : 0, over = p && p.due ? Date.now() - dueAt(p) : 0;
+  const txt = { done:"✅ Đã xong", pend:"⏳ Chờ duyệt", late:"🔴 Quá hạn "+(over >= 864e5 ? Math.floor(over / 864e5)+" ngày" : left(over)),
+    today:"🟠 Hết hạn hôm nay"+(p && p.dueH ? " lúc "+p.dueH+" (còn "+left(-over)+")" : ""), soon:"🟡 Còn "+d+" ngày", doing:"Còn "+d+" ngày" }[s];
   const cls = { done:"p-done", pend:"p-pend", late:"p-late", today:"p-today", soon:"p-soon", doing:"p-doing" }[s];
   return '<span class="pill '+cls+'">'+txt+'</span>';
 }
-function parts(t){ return (t.assignees || []).map(e => ({ e, k:key(e), p:(t.parts||{})[key(e)] || { state:"doing", due:t.due } })); }
+function parts(t){ return (t.assignees || []).map(e => ({ e, k:key(e), p:(t.parts||{})[key(e)] || { state:"doing", due:t.due, dueH:t.dueH } })); }
 function tDone(t){ const P = parts(t); return P.length > 0 && P.every(x => x.p.state === "done"); }
 function tHas(t, s){ return parts(t).some(x => st(x.p) === s); }
 function tStat(t){ return tDone(t) ? "done" : tHas(t,"late") ? "late" : tHas(t,"pend") ? "pend" : "doing"; }
@@ -403,11 +407,11 @@ function logHTML(t){
   if (!L.length) return "";
   const tx = x => { const who = esc(nameOf(x.by)), whom = x.k === "all" ? "những người chưa báo cáo" : x.k ?esc(nameOf((t.assignees||[]).find(e => key(e) === x.k) || x.k)) : "";
     switch (x.t){
-      case "assign": return who + " giao việc, hạn " + dmy(x.due);
+      case "assign": return who + " giao việc, hạn " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "report": return who + " báo cáo hoàn thành";
       case "approve": return who + " duyệt xong phần của " + whom;
-      case "rework": return who + " yêu cầu " + whom + " làm tiếp, hạn mới " + dmy(x.due);
-      case "extend": return who + " gia hạn cho " + whom + " đến " + dmy(x.due);
+      case "rework": return who + " yêu cầu " + whom + " làm tiếp, hạn mới " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
+      case "extend": return who + " gia hạn cho " + whom + " đến " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "nudge": return who + " nhắc " + whom;
       default: return who + " " + esc(x.t); } };
   return '<details><summary>Lịch sử ('+L.length+')</summary><ul class="log">' + L.map(x => '<li>'+when(x.at)+' · '+tx(x)+'</li>').join("") + '</ul></details>';
@@ -656,19 +660,20 @@ function leaderHTML(){
 function leaderCard(id, t){
   const s = tStat(t), P = parts(t), done = P.filter(x => x.p.state === "done").length;
   let h = '<div class="card task '+s+'" data-card="'+id+'"><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
-    '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dmy(t.due)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
+    '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dueTxt(t)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   const row = ({ e, k, p }) => {
     const s2 = st(p), oid = id+"|"+k; let h = "";
     h += '<div class="mem"><div class="row between"><span class="nm">'+esc(nameOf(e))+'</span>'+stPill(p)+'</div>' +
-      '<div class="mut">Hạn: '+dmy(p.due)+(p.nudgedAt ? ' · Đã nhắc '+when(p.nudgedAt) : '')+'</div>';
+      '<div class="mut">Hạn: '+dueTxt(p)+(p.nudgedAt ? ' · Đã nhắc '+when(p.nudgedAt) : '')+'</div>';
     if (p.report) h += '<div class="rep"><small>📝 Báo cáo lúc '+when(p.reportAt)+'</small>'+esc(p.report)+'</div>';
     if (p.note && p.state !== "done") h += '<div class="rep note"><small>↩️ Yêu cầu của bạn</small>'+esc(p.note)+'</div>';
     if (open && open.id === oid){
       const isRe = open.t === "rework";
       h += '<div class="form"><b>'+(isRe ? "↩️ Yêu cầu làm tiếp" : "🗓️ Gia hạn")+'</b>' +
         '<label>'+(isRe ? "Yêu cầu thêm / cần sửa gì" : "Ghi chú (không bắt buộc)")+'<textarea data-d="n-'+oid+'">'+esc(dval("n-"+oid))+'</textarea></label>' +
-        '<label>Hạn mới<input type="date" data-d="d-'+oid+'" value="'+esc(dval("d-"+oid, addDays(today(), 2)))+'" min="'+today()+'"></label>' +
+        '<div class="row2"><label>Ngày hạn mới<input type="date" data-d="d-'+oid+'" value="'+esc(dval("d-"+oid, addDays(today(), 2)))+'" min="'+today()+'"></label>' +
+        '<label>Giờ<input type="time" data-d="h-'+oid+'" value="'+esc(dval("h-"+oid, p.dueH || "17:00"))+'"></label></div>' +
         '<div class="acts"><button class="btn ok" data-act="'+open.t+'" data-id="'+id+'" data-k="'+k+'">Gửi</button><button class="btn" data-act="close">Huỷ</button></div></div>';
     } else if (s2 === "pend"){
       h += '<div class="acts"><button class="btn ok" data-act="approve" data-id="'+id+'" data-k="'+k+'">✅ Duyệt hoàn thành</button><button class="btn no" data-act="open" data-t="rework" data-id="'+id+'" data-k="'+k+'">↩️ Yêu cầu làm tiếp + gia hạn</button></div>';
@@ -707,7 +712,8 @@ function newTaskHTML(){
           return '<label data-n="'+esc(p.name.toLowerCase())+'"><input type="checkbox" class="n-p" value="'+esc(e)+'"'+(sel.p.has(e) ? ' checked' : '')+'> '+esc(p.name)+'</label>'; }).join("") + '</div></div>'; }).join("") + '</div>' +
     '<div class="info" id="n-sum" style="background:#fff6d6;border:1px solid var(--gold);border-radius:12px;padding:10px;margin-top:10px;font-size:15px">Chưa chọn ai.</div>' +
     '<label>Tên công việc<input id="n-t" data-d="n-t" value="'+esc(dval("n-t"))+'" placeholder="VD: Gửi báo giá cho khách A"></label>' +
-    '<label>Hạn hoàn thành<input id="n-due" type="date" data-d="n-due" min="'+today()+'" value="'+esc(dval("n-due", addDays(today(), 3)))+'"></label>' +
+    '<div class="row2"><label>Ngày hoàn thành<input id="n-due" type="date" data-d="n-due" min="'+today()+'" value="'+esc(dval("n-due", addDays(today(), 3)))+'"></label>' +
+    '<label>Giờ hoàn thành<input id="n-dueh" type="time" data-d="n-dueh" value="'+esc(dval("n-dueh", "17:00"))+'"></label></div>' +
     '<button class="btn main" data-act="create">Giao việc</button></div>' + (setTimeout(updSum, 0), '');
 }
 
@@ -746,7 +752,7 @@ function mineHTML(){
   const cnt = peer => { const L = mineAll.filter(x => x.p.state !== "done" && !!x.t.peer === peer); return [L.length, L.filter(x => st(x.p) === "late").length]; };
   const [nL, lL] = cnt(false), [nP, lP] = cnt(true);
   const mine = mineAll.filter(x => !!x.t.peer === (msub === "peer"));
-  const todo = mine.filter(x => x.p.state === "doing").sort((a,b) => String(a.p.due).localeCompare(String(b.p.due)));
+  const todo = mine.filter(x => x.p.state === "doing").sort((a,b) => dueAt(a.p) - dueAt(b.p));
   const pend = mine.filter(x => x.p.state === "pending");
   const done = mine.filter(x => x.p.state === "done").sort((a,b) => (b.p.doneAt||0) - (a.p.doneAt||0));
   const late = todo.filter(x => st(x.p) === "late");
@@ -754,7 +760,7 @@ function mineHTML(){
   if (lateAll.length) h += '<div class="alert r">⚠️ <b>Bạn có '+lateAll.length+' việc QUÁ HẠN:</b> '+lateAll.map(x => esc(x.t.title)).join(", ")+'. Hoàn thành và gửi báo cáo ngay nhé!</div>';
   if (todayAll.length) h += '<div class="alert y">🟠 <b>'+todayAll.length+' việc hết hạn hôm nay:</b> '+todayAll.map(x => esc(x.t.title)).join(", ")+'</div>';
   nudges.forEach(x => h += '<div class="alert y">🔔 <b>'+esc(nameOf(x.t.createdBy))+'</b> nhắc bạn việc “'+esc(x.t.title)+'” ('+when(x.p.nudgedAt)+')<br><button class="btn sm" data-act="seen" data-f="seenNudge" data-v="'+x.p.nudgedAt+'" data-id="'+x.id+'">Đã xem</button></div>');
-  reworks.forEach(x => h += '<div class="alert y">↩️ Việc “'+esc(x.t.title)+'” cần <b>làm tiếp</b>, hạn mới '+dmy(x.p.due)+'<br><button class="btn sm" data-act="seen" data-f="seenRework" data-v="'+x.p.reworkAt+'" data-id="'+x.id+'">Đã xem</button></div>');
+  reworks.forEach(x => h += '<div class="alert y">↩️ Việc “'+esc(x.t.title)+'” cần <b>làm tiếp</b>, hạn mới '+dueTxt(x.p)+'<br><button class="btn sm" data-act="seen" data-f="seenRework" data-v="'+x.p.reworkAt+'" data-id="'+x.id+'">Đã xem</button></div>');
 
   const seg = (v, label, n, l) => '<button class="seg'+(msub === v ? ' on' : '')+'" data-act="msub" data-v="'+v+'">'+label+' <span class="mut">('+n+')</span>'+(l ? ' <span class="badge">'+l+'</span>' : '')+'</button>';
   h += '<div class="segs">' + seg("lead", "🧭 Thực hiện theo chỉ đạo", nL, lL) + seg("peer", "🏢 Thực hiện theo đề nghị của Phòng", nP, lP) + '</div>';
@@ -775,7 +781,7 @@ function memberCard(x){
   const P = parts(t), nd = P.filter(y => y.p.state === "done").length;
   const team = tGroups(t).length ? ' · Tiến độ chung: <b>'+nd+'/'+P.length+'</b> người xong' : others.length ? ' · Cùng làm: '+others.map(e => esc(nameOf(e))).join(", ") : '';
   let h = '<div class="card task '+s+'"><div class="row between"><div class="row">'+(tGroups(t).length ? tGroups(t).map(grpTag).join(" ") : (t.peer ? '<span class="grp" style="--c:#9c7a00">🏢 Đề nghị của Phòng</span>' : '<span class="grp" style="--c:#495057">👤 Việc giao riêng</span>'))+'</div>'+stPill(p)+'</div><div class="tt">'+esc(t.title)+'</div>' +
-    '<div class="mut">'+(t.peer ? '🏢 Đề nghị từ: <b>'+esc(nameOf(t.createdBy))+'</b>'+(g0 => g0 ? ' ('+esc(grp(g0).name)+')' : '')((whoIs(t.createdBy) || {}).groups ? whoIs(t.createdBy).groups[0] : null) : 'Giao bởi '+esc(nameOf(t.createdBy)))+' · Hạn: <b>'+dmy(p.due)+'</b>'+team+'</div>' +
+    '<div class="mut">'+(t.peer ? '🏢 Đề nghị từ: <b>'+esc(nameOf(t.createdBy))+'</b>'+(g0 => g0 ? ' ('+esc(grp(g0).name)+')' : '')((whoIs(t.createdBy) || {}).groups ? whoIs(t.createdBy).groups[0] : null) : 'Giao bởi '+esc(nameOf(t.createdBy)))+' · Hạn: <b>'+dueTxt(p)+'</b>'+team+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   if (p.note && p.state !== "done") h += '<div class="rep note"><small>↩️ Trưởng nhóm yêu cầu</small>'+esc(p.note)+'</div>';
   if (p.report) h += '<div class="rep"><small>📝 Báo cáo của bạn · '+when(p.reportAt)+'</small>'+esc(p.report)+'</div>';
@@ -881,7 +887,7 @@ document.addEventListener("click", async ev => {
     const r = openIcs(L, wantTodo ? "viec-pending" : "lich-cong-viec"); icsMsg = ICS_HELP[r];
     if (r === "ios" || r === "file" || r === "safari") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
   if (a === "todo2task" && EV[id]){
-    const v = EV[id]; fromTodo = id; drafts["n-t"] = v.title; drafts["n-due"] = v.date < today() ? today() : v.date;
+    const v = EV[id]; fromTodo = id; drafts["n-t"] = v.title; drafts["n-due"] = v.date < today() ? today() : v.date; drafts["n-dueh"] = v.time || "17:00";
     sel.g.clear(); sel.p.clear(); mtab = "tasks"; view = "new"; open = null; render(); scrollTo(0, 0); return; }
   if (a === "unlink"){ fromTodo = null; render(); return; }
   if (a === "gotask"){ mtab = "tasks"; gFilter = "all"; const t2 = T[id]; view = t2 && tDone(t2) ? "done" : t2 && tHas(t2, "pend") ? "pend" : "active"; render();
@@ -902,15 +908,16 @@ document.addEventListener("click", async ev => {
   if (a === "create"){
     let { gs, ppl, all } = picked();
     if (me.role === "member"){ all = all.filter(e => e !== me.email); ppl = ppl.filter(e => e !== me.email); }
-    const title = $("n-t").value.trim().slice(0, 200), desc = "", due = $("n-due").value;
+    const title = $("n-t").value.trim().slice(0, 200), desc = "", due = $("n-due").value, dueH = ($("n-dueh") && $("n-dueh").value) || "17:00";
     if (!all.length){ toast("Tích chọn ít nhất một phòng/nhóm hoặc một người"); return; }
     if (!title){ toast("Nhập tên công việc"); return; }
     if (!due){ toast("Chọn hạn hoàn thành"); return; }
-    const P = {}; all.forEach(e => P[key(e)] = { state:"doing", due });
-    ["n-t","n-due"].forEach(x => delete drafts[x]); sel.g.clear(); sel.p.clear(); view = "active"; gFilter = "all";
+    if (dueAt({ due, dueH }) < now){ toast("Hạn hoàn thành đã qua, chọn lại giờ"); return; }
+    const P = {}; all.forEach(e => P[key(e)] = { state:"doing", due, dueH });
+    ["n-t","n-due","n-dueh"].forEach(x => delete drafts[x]); sel.g.clear(); sel.p.clear(); view = "active"; gFilter = "all";
     if (me.role === "member") mview = "given";
     const src = fromTodo && EV[fromTodo] ? fromTodo : null; fromTodo = null;
-    const o = { groups:gs, people:ppl, title, desc, due, assignees:all, parts:P, createdBy:me.email, createdAt:now, log:[{ at:now, by:me.email, t:"assign", due }] };
+    const o = { groups:gs, people:ppl, title, desc, due, dueH, assignees:all, parts:P, createdBy:me.email, createdAt:now, log:[{ at:now, by:me.email, t:"assign", due, dueH }] };
     if (src) o.fromTodo = src;
     if (me.role === "member") o.peer = true;
     const msg = "Đã giao việc cho " + (gs.length ? gs.map(g => grp(g).name).join(", ") + (ppl.length ? " + " : "") : "") + ppl.map(nameOf).join(", ");
@@ -932,14 +939,14 @@ document.addEventListener("click", async ev => {
   }
   if (a === "nudge"){ p.nudgedAt = now; return run(api.patch(id, { ["parts."+k]: p }, { at:now, by:me.email, t:"nudge", k }), "Đã nhắc " + who); }
   if (a === "rework" || a === "extend"){
-    const oid = id+"|"+k, note = (drafts["n-"+oid] || "").trim().slice(0, 2000), due = drafts["d-"+oid] || addDays(today(), 2);
+    const oid = id+"|"+k, note = (drafts["n-"+oid] || "").trim().slice(0, 2000), due = drafts["d-"+oid] || addDays(today(), 2), dueH = drafts["h-"+oid] || p.dueH || "17:00";
     if (a === "rework" && !note){ toast("Ghi rõ cần làm tiếp gì"); return; }
-    if (due < today()){ toast("Hạn mới phải từ hôm nay trở đi"); return; }
-    p.due = due;
+    if (dueAt({ due, dueH }) < now){ toast("Hạn mới phải sau thời điểm hiện tại"); return; }
+    p.due = due; p.dueH = dueH;
     if (a === "rework"){ Object.assign(p, { state:"doing", note, reworkAt:now }); }
     else if (note){ p.note = note; }
-    delete drafts["n-"+oid]; delete drafts["d-"+oid]; open = null;
-    return run(api.patch(id, { ["parts."+k]: p }, { at:now, by:me.email, t:a, k, due, text:note }), a === "rework" ? "Đã gửi yêu cầu làm tiếp cho " + who : "Đã gia hạn cho " + who);
+    delete drafts["n-"+oid]; delete drafts["d-"+oid]; delete drafts["h-"+oid]; open = null;
+    return run(api.patch(id, { ["parts."+k]: p }, { at:now, by:me.email, t:a, k, due, dueH, text:note }), a === "rework" ? "Đã gửi yêu cầu làm tiếp cho " + who : "Đã gia hạn cho " + who);
   }
 });
 
