@@ -95,8 +95,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .gi.open .car{transform:rotate(90deg)}
 .gm{display:none!important;padding:0 10px 10px}
 .gi.open .gm{display:grid!important}
-.mtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
-@media(max-width:560px){.mtabs .mt{font-size:13px;padding:10px 6px}}
+.mtabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
+@media(max-width:560px){.mtabs{grid-template-columns:repeat(2,minmax(0,1fr))}.mtabs .mt{font-size:13px;padding:10px 6px;min-height:46px}}
 .mt{font:inherit;font-weight:700;font-size:15px;border:2px solid var(--bd);background:#fff;color:var(--fg);border-radius:14px;padding:12px 10px;cursor:pointer;min-height:52px}
 .mt.on{background:var(--ac);color:#fff;border-color:var(--ac);box-shadow:inset 0 -5px 0 var(--gold)}
 .strip{display:block;width:100%;text-align:left;font:inherit;cursor:pointer}
@@ -497,7 +497,7 @@ setInterval(() => { if (render.day !== today()){ render.day = today(); if (me) r
 function loginHTML(){
   const P = people(), leaders = P.filter(p => p.role === "leader");
   // Mỗi người hiện dưới phòng/nhóm đầu tiên của mình
-  const byG = Object.keys(GROUPS).map(g => [g, P.filter(p => p.role === "member" && p.groups[0] === g)]).filter(x => x[1].length);
+  const byG = Object.keys(GROUPS).map(g => [g, P.filter(p => p.role === "member" && p.groups.includes(g))]).filter(x => x[1].length);
   const btn = p => '<button class="btn" data-act="pick" data-e="'+esc(p.email)+'">'+(p.role === "leader" ? "👑 " : "")+esc(p.name)+
       '<small>'+(p.role === "leader" ? "Ban giám đốc" : esc(p.groups.map(g => grp(g).name).join(", ")))+'</small></button>';
   const lbtn = p => '<button class="btn lb'+(p.gd ? ' gd' : '')+'" data-act="pick" data-e="'+esc(p.email)+'">'+(p.gd ? esc(p.name) : '<small>Phó Giám đốc</small>'+esc(p.name.replace(/^PGĐ\s+/, "")))+'</button>';
@@ -533,17 +533,28 @@ const dval = (id, def) => drafts[id] ?? def ?? "";
 
 /* ---------- Màn hình trưởng nhóm ---------- */
 /* ---------- Trưởng nhóm: hai phần ---------- */
+function recvInfo(){
+  const k = key(me.email), L = Object.entries(T).filter(([,t]) => (t.assignees||[]).includes(me.email)).map(([,t]) => (t.parts||{})[k] || {});
+  const open = L.filter(p => p.state !== "done"); return { n: open.length, late: open.filter(p => st(p) === "late").length };
+}
+function recvTab(){ const r = recvInfo(); return '<button class="mt'+(mtab === "recv" ? ' on' : '')+'" data-act="mtab" data-v="recv">📥 Việc tôi được giao'+(r.n ? ' <span class="badge"'+(r.late ? '' : ' style="background:var(--ac2)"')+'>'+r.n+'</span>' : '')+'</button>'; }
+function recvStrip(){ const r = recvInfo(); return r.late ? '<button class="alert r strip" data-act="mtab" data-v="recv">📥 <b>'+r.late+' việc được giao cho bạn đã quá hạn</b> · Xem ›</button>' : ''; }
 function leaderShell(){
-  if (!me.full) return '<h2 style="margin:4px 0 12px">📋 Công việc đã giao</h2>' + leaderHTML();
+  if (!me.full){
+    if (me.gd) return '<h2 style="margin:4px 0 12px">📋 Công việc đã giao</h2>' + leaderHTML();
+    const tabs = '<div class="mtabs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="mt'+(mtab !== "recv" ? ' on' : '')+'" data-act="mtab" data-v="tasks">📋 Công việc đã giao</button>' + recvTab() + '</div>';
+    return tabs + (mtab === "recv" ? mineHTML() : recvStrip() + leaderHTML());
+  }
   const now = Date.now(), A = calAlerts(now), TL = todoAlerts(now), late = TL.filter(x => x.s === "past");
   const tab = (v, label, n) => '<button class="mt'+(mtab === v ? ' on' : '')+'" data-act="mtab" data-v="'+v+'">'+label+(n ? ' <span class="badge">'+n+'</span>' : '')+'</button>';
-  const tabs = '<div class="mtabs">' + tab("tasks", "📋 Công việc đã giao", 0) + tab("cal", "📅 Lịch công việc", A.length) + tab("todo", "⏳ Việc Pending của tôi", TL.length) + '</div>';
+  const tabs = '<div class="mtabs">' + tab("tasks", "📋 Công việc đã giao", 0) + tab("cal", "📅 Lịch công việc", A.length) + tab("todo", "⏳ Việc Pending của tôi", TL.length) + recvTab() + '</div>';
   if (mtab === "cal") return tabs + calHTML(now);
   if (mtab === "todo") return tabs + todoHTML(now);
+  if (mtab === "recv") return tabs + mineHTML();
   const hot = A.filter(x => x.s === "h1");
   const strip = A.length ? '<button class="alert '+(hot.length ? 'r' : 'y')+' strip" data-act="mtab" data-v="cal">📅 '+(hot.length ? '<b>Còn dưới 30 phút:</b> '+hot.map(x => esc(x.v.title)+' ('+esc(hm(x.v))+')').join(", ") : '<b>'+A.length+' lịch</b> sắp đến giờ')+' · Xem lịch ›</button>' : '';
   const strip2 = late.length ? '<button class="alert r strip" data-act="mtab" data-v="todo">⏳ <b>'+late.length+' việc Pending quá hạn</b> chưa hoàn thành: '+late.slice(0,3).map(x => esc(x.v.title)).join(", ")+(late.length > 3 ? '…' : '')+' · Xem ›</button>' : '';
-  return tabs + strip2 + strip + leaderHTML();
+  return tabs + recvStrip() + strip2 + strip + leaderHTML();
 }
 
 /* ---------- Lịch công việc của trưởng nhóm ---------- */
@@ -773,8 +784,13 @@ function leaderHTML(){
 }
 
 // Dạng rút gọn: mỗi dòng = Tiêu đề · Tên · Phòng · Trạng thái. Bấm tiêu đề để mở chi tiết (duyệt, gia hạn, nhắc…)
+function bgdTargets(){
+  if (!me || me.role !== "leader") return [];
+  return people().filter(p => p.role === "leader" && !p.gd && p.email !== me.email);
+}
 function phongOf(t, e){
-  const g = ((whoIs(e) || {}).groups || [])[0];   // phòng chính của cán bộ
+  const w = whoIs(e); if (w && w.role === "leader") return "Ban giám đốc";
+  const g = ((w || {}).groups || [])[0];   // phòng chính của cán bộ
   return g ? grp(g).name : "";
 }
 function shortSt(p){
@@ -844,7 +860,9 @@ function newTaskHTML(){
   return '<div class="card"><div class="row between"><h2 style="margin:0">'+(me.role === "leader" ? "➕ Giao việc mới" : "➕ Giao việc cho đồng nghiệp")+'</h2><button class="btn sm" data-act="view" data-v="active">Đóng</button></div>' +
     (ft ? '<div class="alert y" style="margin:10px 0 0">⏳ Đang giao từ <b>Việc Pending của bạn</b>: “'+esc(ft.title)+'”. Chọn phòng/nhóm hoặc cán bộ cùng thực hiện rồi bấm Giao việc. <button class="btn sm" data-act="unlink">Bỏ liên kết</button></div>' : '') +
     '<label>Giao cho</label><p class="mut" style="margin:2px 0 6px">☑ Tích ô vuông để giao <b>cả phòng/nhóm</b> (cả phòng thấy việc). Bấm vào <b>tên phòng</b> để mở danh sách và chọn từng người (chỉ người được chọn thấy việc).</p>' +
-    '<input id="n-q" placeholder="🔍 Tìm tên cán bộ…" style="width:100%">' +
+    (bgdTargets().length ? '<div class="gi open bgdpick" style="--c:var(--gold2)"><div class="gh"><span class="gn" style="cursor:default">👑 <b>Ban giám đốc</b> <span class="mut">· giao cho '+(me.gd ? 'các Phó Giám đốc' : 'Phó Giám đốc khác')+'</span></span></div>' +
+      '<div class="gm mlist">' + bgdTargets().map(p => '<label data-n="'+esc(p.name.toLowerCase())+'"><input type="checkbox" class="n-p" value="'+esc(p.email)+'"'+(sel.p.has(p.email) ? ' checked' : '')+'> '+esc(p.name)+'</label>').join("") + '</div></div>' : '') +
+    '<input id="n-q" placeholder="🔍 Tìm tên cán bộ…" style="width:100%;margin-top:6px">' +
     '<div class="glist">' + Object.entries(GROUPS).map(([g,G]) => { const mem = G.members.map(id => PEOPLE[id]).filter(x => x && (me.role === "leader" || x.email.toLowerCase() !== me.email)), op = openG.has(g);
       return '<div class="gi'+(op ? ' open' : '')+(sel.g.has(g) ? ' all' : '')+'" data-g="'+g+'" style="--c:'+G.color+'">' +
         '<div class="gh"><label class="gc" title="Giao cả '+esc(G.name)+'"><input type="checkbox" class="n-g" value="'+g+'"'+(sel.g.has(g) ? ' checked' : '')+' aria-label="Giao cả '+esc(G.name)+'"></label>' +
@@ -892,7 +910,8 @@ function mineHTML(){
   // Hai phần: theo chỉ đạo (trưởng nhóm giao) và theo đề nghị của Phòng (cán bộ khác đề nghị)
   const cnt = peer => { const L = mineAll.filter(x => x.p.state !== "done" && !!x.t.peer === peer); return [L.length, L.filter(x => st(x.p) === "late").length]; };
   const [nL, lL] = cnt(false), [nP, lP] = cnt(true);
-  const mine = mineAll.filter(x => !!x.t.peer === (msub === "peer"));
+  const isL = me.role === "leader";
+  const mine = isL ? mineAll : mineAll.filter(x => !!x.t.peer === (msub === "peer"));
   const todo = mine.filter(x => x.p.state === "doing").sort((a,b) => dueAt(a.p) - dueAt(b.p));
   const pend = mine.filter(x => x.p.state === "pending");
   const done = mine.filter(x => x.p.state === "done").sort((a,b) => (b.p.doneAt||0) - (a.p.doneAt||0));
@@ -904,7 +923,7 @@ function mineHTML(){
   reworks.forEach(x => h += '<div class="alert y">↩️ Việc “'+esc(x.t.title)+'” cần <b>làm tiếp</b>, hạn mới '+dueTxt(x.p)+'<br><button class="btn sm" data-act="seen" data-f="seenRework" data-v="'+x.p.reworkAt+'" data-id="'+x.id+'">Đã xem</button></div>');
 
   const seg = (v, label, n, l) => '<button class="seg'+(msub === v ? ' on' : '')+'" data-act="msub" data-v="'+v+'">'+label+' <span class="mut">('+n+')</span>'+(l ? ' <span class="badge">'+l+'</span>' : '')+'</button>';
-  h += '<div class="segs">' + seg("lead", "🧭 Thực hiện theo chỉ đạo", nL, lL) + seg("peer", "🏢 Thực hiện theo đề nghị của Phòng", nP, lP) + '</div>';
+  if (!isL) h += '<div class="segs">' + seg("lead", "🧭 Thực hiện theo chỉ đạo", nL, lL) + seg("peer", "🏢 Thực hiện theo đề nghị của Phòng", nP, lP) + '</div>';
   h += '<div class="stats"><div class="stat"><b>'+todo.length+'</b><span>📌 Cần làm</span></div><div class="stat late"><b>'+late.length+'</b><span>🔴 Quá hạn</span></div>' +
     '<div class="stat pend"><b>'+pend.length+'</b><span>⏳ Chờ duyệt</span></div><div class="stat done"><b>'+done.length+'</b><span>✅ Đã xong</span></div></div>';
   h += '<h3>📌 Việc cần làm</h3>' + (todo.length ? todo.map(memberCard).join("") : '<div class="card empty">'+(msub === "peer" ? "Không còn việc nào theo đề nghị của Phòng 🎉" : "Không còn việc nào theo chỉ đạo 🎉")+'</div>');
@@ -961,7 +980,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id !== "n-q") return; const q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll(".gi").forEach(el => { let any = false;
+  document.querySelectorAll(".gi:not(.bgdpick)").forEach(el => { let any = false;
     el.querySelectorAll("label[data-n]").forEach(l => { const ok = !q || l.dataset.n.includes(q); l.style.display = ok ? "" : "none"; any = any || ok; });
     el.style.display = !q || any ? "" : "none"; el.classList.toggle("open", q ? any : openG.has(el.dataset.g)); });
 });
@@ -989,7 +1008,7 @@ document.addEventListener("click", async ev => {
 
   const ownPeer = me.role === "member" && t && t.peer && t.createdBy === me.email;
   const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del"].includes(a)));
-  if (me.role === "member" && !peerAct){
+  if ((me.role === "member" && !peerAct) || (me.role === "leader" && ["report","hide","seen","showhid"].includes(a))){
     if (a === "msub"){ msub = b.dataset.v; open = null; render(); return; }
     if (a === "mv"){ mview = b.dataset.v; open = null; render(); scrollTo(0, 0); return; }
     if (a === "view"){ mview = b.dataset.v === "new" ? "new" : "given"; open = null; if (mview === "new"){ sel.g.clear(); sel.p.clear(); } render(); scrollTo(0, 0); return; }
@@ -1031,6 +1050,10 @@ document.addEventListener("click", async ev => {
     if (r === "ios" || r === "file" || r === "safari") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
   if (a === "todo2task" && EV[id]){
     const v = EV[id]; fromTodo = id; drafts["n-t"] = v.title; drafts["n-due"] = v.date < today() ? today() : v.date; drafts["n-dueh"] = v.time || "17:00";
+    // Hạn điền sẵn đã qua thì đổi sang 17:00 hôm nay, hoặc 1 giờ tới nếu đã quá 16:00
+    if (dueAt({ due: drafts["n-due"], dueH: drafts["n-dueh"] }) <= Date.now()){
+      const nx = new Date(Date.now() + 36e5), p2 = n => String(n).padStart(2, "0");
+      if (nx.getHours() < 17) drafts["n-dueh"] = "17:00"; else { drafts["n-due"] = ymd(nx); drafts["n-dueh"] = p2(nx.getHours()) + ":00"; } }
     sel.g.clear(); sel.p.clear(); mtab = "tasks"; view = "new"; open = null; render(); scrollTo(0, 0); return; }
   if (a === "unlink"){ fromTodo = null; render(); return; }
   if (a === "gotask"){ mtab = "tasks"; gFilter = "all"; openT.add(id); const t2 = T[id]; view = t2 && tDone(t2) ? "done" : t2 && tHas(t2, "pend") ? "pend" : "active"; render();
@@ -1050,7 +1073,8 @@ document.addEventListener("click", async ev => {
   if (a === "gf"){ gFilter = b.dataset.g; render(); return; }
   if (a === "create"){
     let { gs, ppl, all } = picked();
-    if (me.role === "member"){ all = all.filter(e => e !== me.email); ppl = ppl.filter(e => e !== me.email); }
+    // Cán bộ không được giao việc cho chính mình hay cho Ban giám đốc
+    if (me.role === "member"){ const no = e => e === me.email || (whoIs(e) || {}).role === "leader"; all = all.filter(e => !no(e)); ppl = ppl.filter(e => !no(e)); }
     const title = $("n-t").value.trim().slice(0, 200), desc = "", due = $("n-due").value, dueH = ($("n-dueh") && $("n-dueh").value) || "17:00";
     if (!all.length){ toast("Tích chọn ít nhất một phòng/nhóm hoặc một người"); return; }
     if (!title){ toast("Nhập tên công việc"); return; }
