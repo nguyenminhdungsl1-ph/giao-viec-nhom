@@ -105,6 +105,32 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .segs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:4px}
 .seg{font:inherit;font-size:14px;font-weight:700;border:0;background:transparent;color:var(--fg);border-radius:10px;padding:10px 6px;cursor:pointer;min-height:44px}
 .seg.on{background:var(--gold);color:#0f2f2d}
+.lays{display:flex;gap:4px;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:3px}
+.lay{font:inherit;font-size:13px;font-weight:700;border:0;background:transparent;color:var(--mut);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:34px}
+.lay.on{background:var(--ac);color:#fff}
+.card.ct{padding:2px 10px;overflow-x:auto}
+.clist{width:100%;border-collapse:collapse;font-size:14px}
+.clist th{text-align:left;color:var(--mut);font-weight:600;font-size:13px;padding:8px 6px;border-bottom:2px solid var(--bd)}
+.clist td{padding:6px;border-bottom:1px solid #edf3f2;vertical-align:middle}
+.clist tr.first td{border-top:2px solid var(--bd)}
+.clist tbody tr:first-child td{border-top:0}
+.clist tr.late td.nm,.clist tr.late td.ph{color:var(--red)}
+.clist tr.pend td{background:#f0faf9}
+.clist .tl{font:inherit;font-weight:700;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:var(--fg)}
+.clist .tl small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.clist .nm{font-weight:600;white-space:nowrap}
+.clist .ph{color:var(--mut);font-size:13px}
+.clist .stc{white-space:nowrap}
+.clist tr.xrow td{background:var(--bg);padding:8px 0}
+@media(max-width:600px){
+  .clist thead{display:none}
+  .clist tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tc tc" "nm stc" "ph stc";column-gap:8px;border-bottom:1px solid #edf3f2;padding:4px 0}
+  .clist tr.first{border-top:2px solid var(--bd);padding-top:8px}
+  .clist td{border:0!important;padding:1px 2px}
+  .clist td.tc{grid-area:tc}.clist td.tc:empty{display:none}
+  .clist td.nm{grid-area:nm}.clist td.ph{grid-area:ph;font-size:12px}.clist td.stc{grid-area:stc;align-self:center}
+  .clist tr.xrow{display:block}
+}
 .lk{font-size:13px;margin:3px 0 2px;color:var(--fg)}
 .lk .btn{margin-left:4px}
 .btn.give{border-color:var(--gold2);color:#7a5a00}
@@ -203,6 +229,7 @@ const mode = firebaseConfig ? "fb" : "local";
 const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
+let lay = (() => { try { return localStorage.getItem("gv_lay") || "compact"; } catch(e){ return "compact"; } })(); const openT = new Set();
 let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
@@ -648,13 +675,40 @@ function leaderHTML(){
   const rank = { late:0, pend:1, doing:2, done:3 };
   L.sort(([,a],[,b]) => view === "done" ? (b.doneAt||0) - (a.doneAt||0) : rank[tStat(a)] - rank[tStat(b)] || String(a.due).localeCompare(String(b.due)));
   const title = { pend:"⏳ Việc chờ duyệt", late:"🔴 Việc quá hạn", active:"📌 Việc đang làm", done:"📁 Thư mục: Đã hoàn thành" }[view];
-  h += '<h3>'+title+(gFilter !== "all" ? ' · '+esc(grp(gFilter).name) : '')+'</h3>';
+  h += '<div class="row between" style="margin:16px 0 8px"><h3 style="margin:0">'+title+(gFilter !== "all" ? ' · '+esc(grp(gFilter).name) : '')+'</h3>' +
+    '<div class="lays"><button class="lay'+(lay === "compact" ? ' on' : '')+'" data-act="lay" data-v="compact">☰ Rút gọn</button><button class="lay'+(lay === "full" ? ' on' : '')+'" data-act="lay" data-v="full">▤ Chi tiết</button></div></div>';
   if (!L.length) return h + '<div class="card empty">'+(view === "pend" ? "Không có báo cáo nào chờ duyệt." : view === "late" ? "Không có việc quá hạn 👍" : "Chưa có việc nào.")+'</div>';
   if (view === "done"){
     const byM = {}; L.forEach(x => { const d = new Date(x[1].doneAt || x[1].createdAt || 0), m = "Tháng "+(d.getMonth()+1)+"/"+d.getFullYear(); (byM[m] = byM[m] || []).push(x); });
-    return h + Object.entries(byM).map(([m, xs]) => '<details open><summary><b>'+m+'</b> · '+xs.length+' việc</summary>'+xs.map(([id,t]) => leaderCard(id,t)).join("")+'</details>').join("");
+    return h + Object.entries(byM).map(([m, xs]) => '<details open><summary><b>'+m+'</b> · '+xs.length+' việc</summary>'+(lay === "compact" ? compactHTML(xs) : xs.map(([id,t]) => leaderCard(id,t)).join(""))+'</details>').join("");
   }
-  return h + L.map(([id,t]) => leaderCard(id,t)).join("");
+  return h + (lay === "compact" ? compactHTML(L) : L.map(([id,t]) => leaderCard(id,t)).join(""));
+}
+
+// Dạng rút gọn: mỗi dòng = Tiêu đề · Tên · Phòng · Trạng thái. Bấm tiêu đề để mở chi tiết (duyệt, gia hạn, nhắc…)
+function phongOf(t, e){
+  const g = ((whoIs(e) || {}).groups || [])[0];   // phòng chính của cán bộ
+  return g ? grp(g).name : "";
+}
+function shortSt(p){
+  const s = st(p);
+  return s === "done" ? '<span class="pill p-done">✅ Hoàn thành</span>' : s === "pend" ? '<span class="pill p-pend">⏳ Chờ duyệt</span>' :
+    s === "late" ? '<span class="pill p-late">🔴 Quá hạn</span>' : s === "today" ? '<span class="pill p-today">Chưa hoàn thành · hạn hôm nay</span>' :
+    '<span class="pill p-doing">Chưa hoàn thành</span>';
+}
+function compactHTML(L){
+  const rank = { pend:0, late:1, today:2, soon:3, doing:4, done:5 };
+  let h = '<div class="card ct"><table class="clist"><thead><tr><th>Tiêu đề</th><th>Tên</th><th>Phòng</th><th>Trạng thái</th></tr></thead><tbody>';
+  L.forEach(([id, t]) => {
+    const P = parts(t).slice().sort((a,b) => rank[st(a.p)] - rank[st(b.p)]), nd = P.filter(x => x.p.state === "done").length, op = openT.has(id);
+    P.forEach((x, i) => {
+      h += '<tr class="'+(i === 0 ? 'first ' : '')+st(x.p)+'">' +
+        '<td class="tc">'+(i === 0 ? '<button class="tl" data-act="xt" data-id="'+id+'" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'<small>'+(tGroups(t).length ? 'Giao: '+esc(tGroups(t).map(g => grp(g).name).join(", "))+' · ' : '')+'Hạn '+dueTxt(t)+' · '+nd+'/'+P.length+' xong'+(t.fromTodo ? ' · ⏳ từ việc Pending' : '')+'</small></button>' : '')+'</td>' +
+        '<td class="nm">'+esc(nameOf(x.e))+'</td><td class="ph">'+esc(phongOf(t, x.e))+'</td><td class="stc">'+shortSt(x.p)+'</td></tr>';
+    });
+    if (op) h += '<tr class="xrow"><td colspan="4">'+leaderCard(id, t)+'</td></tr>';
+  });
+  return h + '</tbody></table></div><p class="mut" style="margin:-4px 0 10px">Bấm vào tiêu đề để mở chi tiết: duyệt, yêu cầu làm tiếp, gia hạn, nhắc.</p>';
 }
 
 function leaderCard(id, t){
@@ -867,6 +921,8 @@ document.addEventListener("click", async ev => {
   }
 
   // Trưởng nhóm
+  if (a === "lay"){ lay = b.dataset.v; try { localStorage.setItem("gv_lay", lay); } catch(e){} render(); return; }
+  if (a === "xt"){ openT.has(id) ? openT.delete(id) : openT.add(id); render(); return; }
   if (a === "mtab"){ mtab = b.dataset.v; render(); scrollTo(0, 0); return; }
   if (a === "notify"){ try { Notification.requestPermission().then(() => render()); } catch(e){ toast("Trình duyệt không hỗ trợ thông báo"); } return; }
   if (a === "evadd"){
@@ -890,7 +946,7 @@ document.addEventListener("click", async ev => {
     const v = EV[id]; fromTodo = id; drafts["n-t"] = v.title; drafts["n-due"] = v.date < today() ? today() : v.date; drafts["n-dueh"] = v.time || "17:00";
     sel.g.clear(); sel.p.clear(); mtab = "tasks"; view = "new"; open = null; render(); scrollTo(0, 0); return; }
   if (a === "unlink"){ fromTodo = null; render(); return; }
-  if (a === "gotask"){ mtab = "tasks"; gFilter = "all"; const t2 = T[id]; view = t2 && tDone(t2) ? "done" : t2 && tHas(t2, "pend") ? "pend" : "active"; render();
+  if (a === "gotask"){ mtab = "tasks"; gFilter = "all"; openT.add(id); const t2 = T[id]; view = t2 && tDone(t2) ? "done" : t2 && tHas(t2, "pend") ? "pend" : "active"; render();
     setTimeout(() => { const el = document.querySelector('[data-card="'+id+'"]'); if (el){ el.scrollIntoView({ block:"center" }); el.classList.add("flash"); } }, 50); return; }
   if (a === "tdadd"){
     const title = ($("td-t").value || "").trim().slice(0, 300), date = $("td-d").value, time = $("td-h").value || "17:00";
