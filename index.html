@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Giao việc nhóm</title>
-<meta name="claude:search" content="Ứng dụng giao việc theo nhóm: lãnh đạo giao việc cho một hoặc nhiều cán bộ kèm hạn chót, thành viên bấm Hoàn thành và gửi báo cáo, lãnh đạo duyệt hoặc yêu cầu làm tiếp và gia hạn. Việc quá hạn hiện màu đỏ và có nhắc nhở; việc đã xong vào thư mục Đã hoàn thành. Giao diện thẻ việc màu ấm, có chế độ dùng thử.">
+<title>BIDV Bến Thành - Quản lý công việc</title>
+<meta name="claude:search" content="BIDV Bến Thành - Quản lý công việc, ứng dụng giao việc theo phòng ban: lãnh đạo giao việc cho một hoặc nhiều cán bộ kèm hạn chót, thành viên bấm Hoàn thành và gửi báo cáo, lãnh đạo duyệt hoặc yêu cầu làm tiếp và gia hạn. Việc quá hạn hiện màu đỏ và có nhắc nhở; việc đã xong vào thư mục Đã hoàn thành. Giao diện thẻ việc màu ấm, có chế độ dùng thử.">
 <style>
 :root{--bg:#eef6f5;--fg:#0f2f2d;--mut:#4f6b68;--card:#fff;--bd:#cfe2df;--ac:#006b68;--ac2:#00928c;--gold:#ffc20e;--gold2:#f2a900;--ok:#00875a;--warn:#d9480f;--red:#e03131;--org:#e8590c;--blue:#1864ab}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom,0)}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top,0));background:var(--ac);color:#fff;border-bottom:4px solid var(--gold);--x:var(--bd);position:sticky;top:0;z-index:5}
-.logo{font-weight:800;font-size:17px;color:#fff}.logo b{color:var(--gold)}
+.logo{font-weight:800;font-size:17px;line-height:1.2;color:var(--gold)}
+@media(max-width:560px){.logo span{display:block}.logo .sep{display:none}.logo{font-size:15px}}
 #who{font-size:13px;color:#e6f4f3;text-align:right}#who .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
 main{max-width:860px;margin:0 auto;padding:12px}
 #banner{max-width:860px;margin:0 auto}
@@ -156,7 +157,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 </style>
 </head>
 <body>
-<header><div class="logo">📋 Giao việc <b>nhóm</b></div><div id="who"></div></header>
+<header><div class="logo"><span>📋 BIDV Bến Thành</span><span class="sep"> - </span><span>Quản lý công việc</span></div><div id="who"></div></header>
 <div id="banner"></div>
 <main id="app"><p class="empty">Đang tải…</p></main>
 <div id="toast"></div>
@@ -664,7 +665,7 @@ function icsText(list){
   const fold = line => { const out = []; let cur = "", n = 0;
     for (const ch of line){ const b = enc.encode(ch).length; if (n + b > (out.length ? 74 : 75)){ out.push(cur); cur = ""; n = 0; } cur += ch; n += b; }
     out.push(cur); return out.join("\r\n "); };
-  const L = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Giao viec nhom//VI","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
+  const L = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Quan ly cong viec Ben Thanh//VI","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
   list.forEach(([id, v]) => { const at = evAt(v);
     if (isTodo(v)){ const nd = new Date(at); const next8 = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() + 1, 8, 0).getTime();
       L.push("BEGIN:VEVENT", "UID:" + id + "@giaoviec-nhom", "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(at), "DTEND:" + z(at + M30),
@@ -722,7 +723,7 @@ function importHTML(){
     '<div class="evl" style="padding:0">' + L.map(([, v]) => '<div class="ev"><div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div><div class="mut">'+dmy(v.date)+'</div></div></div>').join("") + '</div>' +
     '<button class="btn main" data-act="imp">📲 Thêm vào Lịch iPhone</button>' +
     '<p class="mut">Bấm nút trên, rồi chọn <b>Thêm tất cả</b>. Lịch có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc 22h30 tối hôm trước) và trước 30 phút. Việc Pending (⏳) có nhắc trước hạn 30 phút, lúc đến hạn và sáng hôm sau nếu quá hạn.</p>' +
-    '<button class="btn" style="width:100%;margin-top:6px" data-act="impdone">Xong, mở app Giao việc</button></div>';
+    '<button class="btn" style="width:100%;margin-top:6px" data-act="impdone">Xong, mở Quản lý công việc</button></div>';
 }
 const ICS_HELP = {
   safari: "Đang mở Safari để thêm lịch… Khi Safari hiện bảng lịch, bấm <b>Thêm tất cả</b>.",
