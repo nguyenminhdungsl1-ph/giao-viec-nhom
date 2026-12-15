@@ -195,7 +195,7 @@ const mode = firebaseConfig ? "fb" : "local";
 const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
-let mtab = "tasks", evDel = null;
+let mtab = "tasks", evDel = null, icsMsg = "";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
 const drafts = {};
@@ -436,6 +436,7 @@ function calHTML(now){
   let h = A.filter(x => x.s === "h1").map(x => '<div class="alert r">⏰ <b>Còn '+left(evAt(x.v) - now)+':</b> '+esc(x.v.title)+' lúc '+esc(hm(x.v))+'</div>').join("") +
     (A.some(x => x.s === "d1") ? '<div class="alert y">🔔 <b>Trong 24 giờ tới:</b> '+A.filter(x => x.s === "d1").map(x => esc(x.v.title)+' ('+esc(hm(x.v))+' '+dmy(x.v.date)+')').join("; ")+'</div>' : '') +
     (A.some(x => x.s === "past") ? '<div class="alert r">⚠️ <b>'+A.filter(x => x.s === "past").length+' lịch đã qua giờ</b> nhưng chưa bấm OK hoàn thành.</div>' : '');
+  if (icsMsg) h = '<div class="alert y">📲 '+icsMsg+'<br><button class="btn sm" data-act="icsok">Đã hiểu</button></div>' + h;
   if (typeof Notification !== "undefined" && Notification.permission === "default")
     h += '<button class="btn" style="width:100%;margin-bottom:10px" data-act="notify">🔔 Bật thông báo trên máy này (nhắc cả khi đang mở tab khác)</button>';
   const nx = new Date(Math.ceil((now + 36e5) / 36e5) * 36e5);
@@ -474,14 +475,26 @@ function icsText(list){
   L.push("END:VCALENDAR");
   return L.map(fold).join("\r\n") + "\r\n";
 }
+// Trả về: "ios" (Safari iPhone mở bảng Thêm vào Lịch), "inapp" (trình duyệt trong Zalo/Facebook/Chrome iOS: không hỗ trợ), "file" (máy tính: tải file .ics), hoặc "" nếu lỗi
 function openIcs(list, name){
-  const ics = icsText(list), ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const ics = icsText(list), ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const inapp = ios && /CriOS|FxiOS|EdgiOS|Zalo|FBAN|FBAV|Instagram|Line\//i.test(ua);
+  const standalone = ios && (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+  if (inapp || standalone) return "inapp";
   try {
-    if (ios){ location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics); return true; }
-    const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" })), a = document.createElement("a");
-    a.href = url; a.download = name + ".ics"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return true;
-  } catch(e){ toast("Trình duyệt này không tải được file lịch"); return false; }
+    const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+    if (ios){ location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000); return "ios"; }
+    const a = document.createElement("a"); a.href = url; a.download = name + ".ics";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return "file";
+  } catch(e){ return ""; }
 }
+const ICS_HELP = {
+  ios: "Trên iPhone sẽ hiện bảng lịch: bấm <b>Thêm tất cả</b> (hoặc <b>Thêm vào Lịch</b>). Nếu không thấy gì, hãy chắc chắn bạn đang mở app bằng <b>Safari</b>.",
+  inapp: "Trình duyệt này không thêm được lịch vào iPhone. Hãy mở link app bằng <b>Safari</b> (bấm ⋯ hoặc biểu tượng la bàn → <b>Mở trong Safari</b>) rồi bấm lại nút 📲. Nếu đã thêm app ra màn hình chính, cũng hãy mở bằng Safari.",
+  file: "Đã tải file lịch <b>.ics</b> về thư mục <b>Tải về (Downloads)</b> của máy tính. Mở file đó (nháy đúp) để thêm vào app <b>Lịch</b> trên Mac, chọn lịch <b>iCloud</b>: lịch sẽ tự hiện cả trên iPhone. Với Outlook: mở file bằng Outlook rồi bấm Lưu.",
+  "": "Không tạo được file lịch trên trình duyệt này."
+};
 
 // Nhắc trước 1 ngày và trước 1 giờ (chạy khi trưởng nhóm đang mở app)
 function fire(v, kind){
@@ -702,11 +715,14 @@ document.addEventListener("click", async ev => {
     ["ev-t","ev-h"].forEach(x => delete drafts[x]);
     return run(api.evAdd(v), "Đã thêm lịch " + hm(v) + " " + dmy(date));
   }
-  if (a === "ical" && EV[id]){ if (openIcs([[id, EV[id]]], "lich-" + EV[id].date)){ toast("Chọn “Thêm vào Lịch” trên iPhone"); api.evPatch(id, { icalAt: now }).catch(() => {}); } return; }
+  if (a === "icsok"){ icsMsg = ""; render(); return; }
+  if (a === "ical" && EV[id]){ const r = openIcs([[id, EV[id]]], "lich-" + EV[id].date); icsMsg = ICS_HELP[r];
+    if (r === "ios" || r === "file") api.evPatch(id, { icalAt: now }).catch(() => {}); render(); return; }
   if (a === "icalall"){
     const fut = Object.entries(EV).filter(([,v]) => !v.done && evAt(v) >= now), L = fut.some(([,v]) => !v.icalAt) ? fut.filter(([,v]) => !v.icalAt) : fut;
     if (!L.length) return;
-    if (openIcs(L, "lich-cong-viec")){ toast("Chọn “Thêm tất cả” trên iPhone"); L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); } return; }
+    const r = openIcs(L, "lich-cong-viec"); icsMsg = ICS_HELP[r];
+    if (r === "ios" || r === "file") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
   if (a === "evdone" && EV[id]){ const dn = b.dataset.v === "1"; return run(api.evPatch(id, { done: dn, doneAt: dn ? now : null }), dn ? "✅ Đã xác nhận hoàn thành" : "Đã chuyển lại thành chưa xong"); }
   if (a === "evdel" && EV[id]){ if (evDel !== id){ evDel = id; render(); setTimeout(() => { if (evDel === id){ evDel = null; render(); } }, 4000); return; }
     evDel = null; return run(api.evDel(id), "Đã xoá lịch"); }
