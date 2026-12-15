@@ -87,7 +87,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .gi.open .car{transform:rotate(90deg)}
 .gm{display:none!important;padding:0 10px 10px}
 .gi.open .gm{display:grid!important}
-.mtabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.mtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+@media(max-width:560px){.mtabs .mt{font-size:13px;padding:10px 6px}}
 .mt{font:inherit;font-weight:700;font-size:15px;border:2px solid var(--bd);background:#fff;color:var(--fg);border-radius:14px;padding:12px 10px;cursor:pointer;min-height:52px}
 .mt.on{background:var(--ac);color:#fff;border-color:var(--ac);box-shadow:inset 0 -5px 0 var(--gold)}
 .strip{display:block;width:100%;text-align:left;font:inherit;cursor:pointer}
@@ -101,6 +102,10 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .btn.ios{border-color:var(--ac);color:var(--ac)}
 .btn.ios.did{border-color:var(--bd);color:var(--mut)}
 @media(max-width:560px){.ev .btn.ios .lbl{display:none}.ev .btn.sm{min-width:40px;min-height:40px}}
+.lk{font-size:13px;margin:3px 0 2px;color:var(--fg)}
+.lk .btn{margin-left:4px}
+.btn.give{border-color:var(--gold2);color:#7a5a00}
+.card.flash{box-shadow:0 0 0 3px var(--gold)}
 .btn.okb{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800;min-width:52px}
 .evc{margin:0;display:flex;align-items:center}
 .evc input{width:26px;height:26px;margin:0;accent-color:var(--ok);cursor:pointer}
@@ -195,7 +200,7 @@ const mode = firebaseConfig ? "fb" : "local";
 const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
-let mtab = "tasks", evDel = null, icsMsg = "";
+let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null;
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
 const drafts = {};
@@ -278,7 +283,7 @@ async function initFirebase(){
       if (auth.currentUser) await A.signOut(auth);
       await A.signInAnonymously(auth); },
     logout: async () => { if (me && me.role === "member"){ setM(null); me = null; stop(); render(); return; } await A.signOut(auth); },
-    add: o => F.addDoc(F.collection(db,"tasks"), o),
+    add: async o => (await F.addDoc(F.collection(db,"tasks"), o)).id,
     patch: (id, fields, entry) => F.updateDoc(F.doc(db,"tasks",id), entry ? { ...fields, log: F.arrayUnion(entry) } : fields),
     del: id => F.deleteDoc(F.doc(db,"tasks",id)),
     evAdd: o => F.addDoc(F.collection(db,"schedule"), o),
@@ -294,7 +299,7 @@ async function initFirebase(){
   });
 }
 function initLocal(){
-  const K = "giaoviec_demo_v4";
+  const K = "giaoviec_demo_v5";
   const load = () => { try { const o = JSON.parse(localStorage.getItem(K)); for (const k in T) delete T[k]; Object.assign(T, (o && o.tasks) || {}); for (const k in EV) delete EV[k]; Object.assign(EV, (o && o.sched) || {}); return !!o; } catch(e){ return false; } };
   const persist = () => { try { localStorage.setItem(K, JSON.stringify({ tasks:T, sched:EV })); } catch(e){} render(); };
   const nid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -303,7 +308,7 @@ function initLocal(){
   api = {
     login: async e => { me = whoIs(e); view = null; try { sessionStorage.setItem("gv_me", me.email); } catch(_){} render(); setTimeout(checkRem, 500); },
     logout: async () => { me = null; try { sessionStorage.removeItem("gv_me"); } catch(_){} render(); },
-    add: async o => { T[Date.now().toString(36)+Math.random().toString(36).slice(2,6)] = JSON.parse(JSON.stringify(o)); persist(); },
+    add: async o => { const nid = Date.now().toString(36)+Math.random().toString(36).slice(2,6); T[nid] = JSON.parse(JSON.stringify(o)); persist(); return nid; },
     patch: async (id, fields, entry) => { const t = T[id]; Object.entries(fields).forEach(([p,v]) => setPath(t, p, JSON.parse(JSON.stringify(v)))); if (entry) (t.log = t.log || []).push(entry); persist(); },
     del: async id => { delete T[id]; persist(); },
     evAdd: async o => { EV[nid()] = o; persist(); },
@@ -339,6 +344,10 @@ function initLocal(){
       const v = { title, date, time, done, createdAt: now - 864e5 }; const at = evAt(v);
       if (now >= remind1(v)) v.n4 = true; if (at - now <= M30) v.n30 = true; if (done) v.doneAt = now - 36e5;
       EV["ev"+i] = v; });
+    [["Ký duyệt hồ sơ vay KH Nguyễn Văn A", d(-1), "16:00", false], ["Gửi báo cáo dư nợ tuần cho Hội sở", d(0), hhmm(now + 25*6e4), false],
+     ["Rà soát chỉ tiêu huy động các phòng", d(0), "23:30", false], ["Chuẩn bị nội dung họp quý I", d(3), "10:00", false], ["Phản hồi email khách hàng VIP", d(-2), "11:00", true]]
+      .forEach(([title, date, time, done], i) => { const v = { kind:"todo", title, date, time, done, createdAt: now - 864e5 }, dd = evAt(v) - now;
+        if (dd <= M30) v.n30 = true; if (dd < 0){ v.nDue = true; v.nag = today(); } if (done) v.doneAt = now - 864e5; EV["td"+i] = v; });
     try { localStorage.setItem(K, JSON.stringify({ tasks:T, sched:EV })); } catch(e){}
   }
 }
@@ -396,13 +405,15 @@ const dval = (id, def) => drafts[id] ?? def ?? "";
 /* ---------- Màn hình trưởng nhóm ---------- */
 /* ---------- Trưởng nhóm: hai phần ---------- */
 function leaderShell(){
-  const now = Date.now(), A = calAlerts(now);
-  const tabs = '<div class="mtabs"><button class="mt'+(mtab === "tasks" ? ' on' : '')+'" data-act="mtab" data-v="tasks">📋 Quản lý công việc đã giao</button>' +
-    '<button class="mt'+(mtab === "cal" ? ' on' : '')+'" data-act="mtab" data-v="cal">📅 Quản lý lịch công việc'+(A.length ? ' <span class="badge">'+A.length+'</span>' : '')+'</button></div>';
+  const now = Date.now(), A = calAlerts(now), TL = todoAlerts(now), late = TL.filter(x => x.s === "past");
+  const tab = (v, label, n) => '<button class="mt'+(mtab === v ? ' on' : '')+'" data-act="mtab" data-v="'+v+'">'+label+(n ? ' <span class="badge">'+n+'</span>' : '')+'</button>';
+  const tabs = '<div class="mtabs">' + tab("tasks", "📋 Công việc đã giao", 0) + tab("cal", "📅 Lịch công việc", A.length) + tab("todo", "⏳ Việc Pending của tôi", TL.length) + '</div>';
   if (mtab === "cal") return tabs + calHTML(now);
+  if (mtab === "todo") return tabs + todoHTML(now);
   const hot = A.filter(x => x.s === "h1");
   const strip = A.length ? '<button class="alert '+(hot.length ? 'r' : 'y')+' strip" data-act="mtab" data-v="cal">📅 '+(hot.length ? '<b>Còn dưới 30 phút:</b> '+hot.map(x => esc(x.v.title)+' ('+esc(hm(x.v))+')').join(", ") : '<b>'+A.length+' lịch</b> sắp đến giờ')+' · Xem lịch ›</button>' : '';
-  return tabs + strip + leaderHTML();
+  const strip2 = late.length ? '<button class="alert r strip" data-act="mtab" data-v="todo">⏳ <b>'+late.length+' việc Pending quá hạn</b> chưa hoàn thành: '+late.slice(0,3).map(x => esc(x.v.title)).join(", ")+(late.length > 3 ? '…' : '')+' · Xem ›</button>' : '';
+  return tabs + strip2 + strip + leaderHTML();
 }
 
 /* ---------- Lịch công việc của trưởng nhóm ---------- */
@@ -414,17 +425,31 @@ function remind1(v){ const r = new Date(evAt(v) - 3 * 36e5);
   if (r.getHours() < 6) return new Date(r.getFullYear(), r.getMonth(), r.getDate() - 1, 22, 30).getTime();
   return r.getTime(); }
 const M30 = 30 * 6e4;
-function evState(v, now){ if (v.done) return "done"; const d = evAt(v) - now; return d < 0 ? "past" : d <= M30 ? "h1" : now >= remind1(v) ? "d1" : "later"; }
-function calAlerts(now){ return Object.entries(EV).map(([id,v]) => ({ id, v, s: evState(v, now) })).filter(x => ["past","h1","d1"].includes(x.s)).sort((a,b) => evAt(a.v) - evAt(b.v)); }
+const isTodo = v => v.kind === "todo";
+function evState(v, now){ if (v.done) return "done"; const d = evAt(v) - now;
+  if (isTodo(v)) return d < 0 ? "past" : d <= M30 ? "h1" : v.date === today() ? "d1" : "later";
+  return d < 0 ? "past" : d <= M30 ? "h1" : now >= remind1(v) ? "d1" : "later"; }
+function todoAlerts(now){ return Object.entries(EV).filter(([,v]) => isTodo(v)).map(([id,v]) => ({ id, v, s: evState(v, now) })).filter(x => ["past","h1"].includes(x.s)).sort((a,b) => evAt(a.v) - evAt(b.v)); }
+function calAlerts(now){ return Object.entries(EV).filter(([,v]) => !isTodo(v)).map(([id,v]) => ({ id, v, s: evState(v, now) })).filter(x => ["past","h1","d1"].includes(x.s)).sort((a,b) => evAt(a.v) - evAt(b.v)); }
 function evPill(v, now){ const s = evState(v, now), d = evAt(v) - now;
+  if (isTodo(v) && s !== "done") return s === "past" ? '<span class="pill p-late">🔴 Quá hạn '+left(-d)+'</span>' : s === "h1" ? '<span class="pill p-late">⏰ Còn '+left(d)+'</span>' :
+    s === "d1" ? '<span class="pill p-today">Hạn hôm nay · còn '+left(d)+'</span>' : '<span class="pill p-doing">Còn '+left(d)+'</span>';
   return s === "done" ? '<span class="pill p-done">✅ Đã xong</span>' : s === "past" ? '<span class="pill p-late">Quá giờ '+left(-d)+'</span>' :
     s === "h1" ? '<span class="pill p-late">⏰ Còn '+left(d)+'</span>' : s === "d1" ? '<span class="pill p-today">🔔 Còn '+left(d)+'</span>' : '<span class="pill p-doing">Còn '+left(d)+'</span>'; }
+function linkInfo(v){
+  const t = v.taskId && T[v.taskId]; if (!t) return "";
+  const P = parts(t), nd = P.filter(x => x.p.state === "done").length, np = P.filter(x => x.p.state === "pending").length;
+  const who = tGroups(t).map(g => grp(g).name).concat(tPeople(t).map(nameOf)).join(", ");
+  return '<div class="lk">👥 Đã giao cho <b>'+esc(who)+'</b> · '+(tDone(t) ? '<span class="pill p-done">✅ Cán bộ đã xong hết</span>' : nd+'/'+P.length+' người xong'+(np ? ' · <span class="pill p-pend">'+np+' chờ duyệt</span>' : ''))+
+    ' <button class="btn sm" data-act="gotask" data-id="'+v.taskId+'">Xem ›</button></div>';
+}
 function evRow(id, v, now){
   const dl = v.date === today() ? "Hôm nay · " : v.date === addDays(today(), 1) ? "Ngày mai · " : "";
+  const give = isTodo(v) && !v.done ? '<button class="btn sm give" data-act="todo2task" data-id="'+id+'" title="Giao việc này cho cán bộ cùng thực hiện" aria-label="Giao cho cán bộ: '+esc(v.title)+'">👥<span class="lbl"> '+(v.taskId && T[v.taskId] ? 'Giao thêm' : 'Giao cán bộ')+'</span></button>' : '';
   return '<div class="ev '+evState(v, now)+'">' +
-    '<div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div><div class="mut">'+dl+dmy(v.date)+' '+evPill(v, now)+(v.done && v.doneAt ? ' · xong lúc '+when(v.doneAt) : '')+'</div></div>' +
+    '<div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div>'+(isTodo(v) ? linkInfo(v) : '')+'<div class="mut">'+dl+dmy(v.date)+' '+evPill(v, now)+(v.done && v.doneAt ? ' · xong lúc '+when(v.doneAt) : '')+'</div></div>' +
     (v.done || evAt(v) < now ? '' : '<button class="btn sm ios'+(v.icalAt ? ' did' : '')+'" data-act="ical" data-id="'+id+'" title="Thêm vào app Lịch của iPhone, có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút" aria-label="Thêm vào Lịch iPhone">'+(v.icalAt ? '✓<span class="lbl"> Đã thêm iPhone</span>' : '📲<span class="lbl"> Lịch iPhone</span>')+'</button>') +
-    (v.done ? '<button class="btn sm" data-act="evdone" data-v="0" data-id="'+id+'" title="Chuyển lại thành chưa xong">↩︎<span class="lbl"> Hoàn tác</span></button>'
+    give + (v.done ? '<button class="btn sm" data-act="evdone" data-v="0" data-id="'+id+'" title="Chuyển lại thành chưa xong">↩︎<span class="lbl"> Hoàn tác</span></button>'
       : '<button class="btn sm okb" data-act="evdone" data-v="1" data-id="'+id+'" aria-label="Xác nhận hoàn thành: '+esc(v.title)+'">OK</button>') +
     '<button class="btn sm no" data-act="evdel" data-id="'+id+'">'+(evDel === id ? "Xoá?" : "✕")+'</button></div>';
 }
@@ -435,7 +460,7 @@ function periodOf(date){
   return date <= endW ? "w" : date <= endM ? "m" : date <= endY ? "y" : "n";
 }
 function calHTML(now){
-  const all = Object.entries(EV).sort(([,a],[,b]) => evAt(a) - evAt(b));
+  const all = Object.entries(EV).filter(([,v]) => !isTodo(v)).sort(([,a],[,b]) => evAt(a) - evAt(b));
   const todo = all.filter(([,v]) => !v.done), done = all.filter(([,v]) => v.done).sort(([,a],[,b]) => (b.doneAt||0) - (a.doneAt||0));
   const A = calAlerts(now);
   let h = A.filter(x => x.s === "h1").map(x => '<div class="alert r">⏰ <b>Còn '+left(evAt(x.v) - now)+':</b> '+esc(x.v.title)+' lúc '+esc(hm(x.v))+'</div>').join("") +
@@ -451,7 +476,7 @@ function calHTML(now){
     '<button class="btn main" data-act="evadd">Thêm vào lịch</button><p class="mut" style="margin:8px 0 0">Tự nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút.</p></div>';
   const past = todo.filter(([,v]) => evAt(v) < now);
   const fut = todo.filter(([,v]) => evAt(v) >= now), newF = fut.filter(([,v]) => !v.icalAt);
-  if (fut.length) h += '<button class="btn ios" style="width:100%;margin-bottom:6px" data-act="icalall">📲 Thêm '+(newF.length ? newF.length+' lịch chưa thêm' : 'tất cả '+fut.length+' lịch sắp tới')+' vào Lịch iPhone</button>' +
+  if (fut.length) h += '<button class="btn ios" style="width:100%;margin-bottom:6px" data-act="icalall" data-k="ev">📲 Thêm '+(newF.length ? newF.length+' lịch chưa thêm' : 'tất cả '+fut.length+' lịch sắp tới')+' vào Lịch iPhone</button>' +
     '<p class="mut" style="margin:0 0 6px">Trên iPhone: mở bằng Safari, bấm nút, chọn <b>Thêm tất cả</b>. iPhone sẽ tự nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút, kể cả khi không mở app này.</p>';
   if (past.length) h += '<h3>⚠️ Đã qua giờ, chưa xác nhận hoàn thành</h3><div class="card evl">' + past.map(([id,v]) => evRow(id, v, now)).join("") + '</div>';
   const up = todo.filter(([,v]) => evAt(v) >= now), y = today().slice(0,4), mo = +today().slice(5,7);
@@ -462,6 +487,34 @@ function calHTML(now){
   if (done.length) h += '<details><summary><b>✅ Đã xong ('+done.length+')</b></summary><div class="card evl" style="margin-top:8px">'+done.map(([id,v]) => evRow(id, v, now)).join("")+'</div></details>';
   return h;
 }
+/* ---------- Việc Pending của trưởng nhóm (việc tự làm, có hạn hoàn thành) ---------- */
+function todoHTML(now){
+  const all = Object.entries(EV).filter(([,v]) => isTodo(v)).sort(([,a],[,b]) => evAt(a) - evAt(b));
+  const open = all.filter(([,v]) => !v.done), done = all.filter(([,v]) => v.done).sort(([,a],[,b]) => (b.doneAt||0) - (a.doneAt||0));
+  const late = open.filter(([,v]) => evAt(v) < now), up = open.filter(([,v]) => evAt(v) >= now);
+  let h = "";
+  if (icsMsg) h += '<div class="alert y">📲 '+icsMsg+'<br><button class="btn sm" data-act="icsok">Đã hiểu</button></div>';
+  if (late.length) h += '<div class="alert r">🔴 <b>'+late.length+' việc quá hạn chưa hoàn thành:</b> '+late.map(([,v]) => esc(v.title)).join("; ")+'</div>';
+  const soon = up.filter(([,v]) => evAt(v) - now <= M30);
+  if (soon.length) h += '<div class="alert y">⏰ <b>Sắp đến hạn:</b> '+soon.map(([,v]) => esc(v.title)+' (còn '+left(evAt(v) - now)+')').join("; ")+'</div>';
+  if (typeof Notification !== "undefined" && Notification.permission === "default")
+    h += '<button class="btn" style="width:100%;margin-bottom:10px" data-act="notify">🔔 Bật thông báo trên máy này</button>';
+  h += '<div class="card"><h2>➕ Thêm việc Pending</h2><label>Nội dung việc<input id="td-t" data-d="td-t" value="'+esc(dval("td-t"))+'" placeholder="VD: Ký duyệt hồ sơ vay KH Nguyễn Văn A"></label>' +
+    '<div class="row2"><label>Ngày phải xong<input id="td-d" type="date" data-d="td-d" value="'+esc(dval("td-d", today()))+'"></label>' +
+    '<label>Giờ phải xong<input id="td-h" type="time" data-d="td-h" value="'+esc(dval("td-h", "17:00"))+'"></label></div>' +
+    '<button class="btn main" data-act="tdadd">Thêm việc</button><p class="mut" style="margin:8px 0 0">Nhắc trước hạn 30 phút, lúc đến hạn, và nhắc mỗi sáng khi đã quá hạn mà chưa bấm OK.</p></div>';
+  const newU = up.filter(([,v]) => !v.icalAt);
+  if (up.length) h += '<button class="btn ios" style="width:100%;margin-bottom:12px" data-act="icalall" data-k="todo">📲 Thêm '+(newU.length ? newU.length+' việc chưa thêm' : 'tất cả '+up.length+' việc')+' vào Lịch iPhone</button>';
+  if (late.length) h += '<h3>🔴 Quá hạn, chưa hoàn thành <span class="mut">· '+late.length+' việc</span></h3><div class="card evl">' + late.map(([id,v]) => evRow(id, v, now)).join("") + '</div>';
+  const P = [["t","📌 Hạn hôm nay"],["w","📆 Hạn tuần này"],["m","🗓️ Hạn tháng này"],["l","⏭️ Sau tháng này"]];
+  const per = d => d === today() ? "t" : (k => k === "w" ? "w" : k === "m" ? "m" : "l")(periodOf(d));
+  h += up.length ? P.map(([k, name]) => { const L = up.filter(([,v]) => per(v.date) === k);
+      return L.length ? '<h3>'+name+' <span class="mut">· '+L.length+' việc</span></h3><div class="card evl">'+L.map(([id,v]) => evRow(id, v, now)).join("")+'</div>' : ''; }).join("")
+    : (late.length ? '' : '<div class="card empty">Không còn việc Pending nào 🎉</div>');
+  if (done.length) h += '<details><summary><b>✅ Đã hoàn thành ('+done.length+')</b></summary><div class="card evl" style="margin-top:8px">'+done.map(([id,v]) => evRow(id, v, now)).join("")+'</div></details>';
+  return h;
+}
+
 // Xuất lịch ra file .ics để thêm vào app Lịch của iPhone (kèm 2 lời nhắc)
 function icsText(list){
   const z = t => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -472,6 +525,13 @@ function icsText(list){
     out.push(cur); return out.join("\r\n "); };
   const L = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Giao viec nhom//VI","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
   list.forEach(([id, v]) => { const at = evAt(v);
+    if (isTodo(v)){ const nd = new Date(at); const next8 = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() + 1, 8, 0).getTime();
+      L.push("BEGIN:VEVENT", "UID:" + id + "@giaoviec-nhom", "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(at), "DTEND:" + z(at + M30),
+        "SUMMARY:" + tx("⏳ " + v.title), "DESCRIPTION:" + tx("Việc Pending – hạn hoàn thành " + hm(v) + " " + dmy(v.date) + ". Xong rồi thì bấm OK trong app và có thể xoá lịch này để không bị nhắc quá hạn."),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Còn 30 phút đến hạn: " + v.title), "TRIGGER:-PT30M", "END:VALARM",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Đến hạn: " + v.title), "TRIGGER:PT0S", "END:VALARM",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Quá hạn chưa xong: " + v.title), "TRIGGER;VALUE=DATE-TIME:" + z(next8), "END:VALARM",
+        "END:VEVENT"); return; }
     L.push("BEGIN:VEVENT", "UID:" + id + "@giaoviec-nhom", "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(at), "DTEND:" + z(at + 36e5),
       "SUMMARY:" + tx(v.title), "DESCRIPTION:" + tx("Từ Quản lý lịch công việc"),
       "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Sắp đến lịch lúc " + hm(v) + ": " + v.title), "TRIGGER;VALUE=DATE-TIME:" + z(remind1(v)), "END:VALARM",
@@ -497,12 +557,12 @@ function openIcs(list, name){
 // Gói lịch vào đường dẫn (#ics=...) rồi mở bằng Safari: Safari tự hiện bảng "Thêm vào Lịch", không cần đăng nhập.
 // Phần sau dấu # chỉ nằm trên máy, không gửi lên máy chủ nào.
 function packIcs(list){
-  const j = JSON.stringify(list.map(([id, v]) => [id, v.title, v.date, hm(v)]));
+  const j = JSON.stringify(list.map(([id, v]) => [id, v.title, v.date, hm(v), v.kind || ""]));
   return btoa(String.fromCharCode(...new TextEncoder().encode(j))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 function unpackIcs(str){
   try { const b = atob(str.replace(/-/g, "+").replace(/_/g, "/")), u = Uint8Array.from(b, c => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(u)).map(([id, title, date, time]) => [String(id), { title: String(title), date: String(date), time: String(time) }])
+    return JSON.parse(new TextDecoder().decode(u)).map(([id, title, date, time, kind]) => [String(id), { title: String(title), date: String(date), time: String(time), kind: kind === "todo" ? "todo" : undefined }])
       .filter(([, v]) => /^\d{4}-\d{2}-\d{2}$/.test(v.date) && /^\d{2}:\d{2}$/.test(v.time)); } catch(e){ return null; }
 }
 let safariUrl = "";
@@ -517,10 +577,10 @@ function toSafari(list){
 let importList = null, importTried = false;
 function importHTML(){
   const L = importList;
-  return '<div class="card login" style="max-width:460px"><h2>📲 Thêm '+L.length+' lịch vào iPhone</h2>' +
+  return '<div class="card login" style="max-width:460px"><h2>📲 Thêm '+L.length+' mục vào Lịch iPhone</h2>' +
     '<div class="evl" style="padding:0">' + L.map(([, v]) => '<div class="ev"><div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div><div class="mut">'+dmy(v.date)+'</div></div></div>').join("") + '</div>' +
     '<button class="btn main" data-act="imp">📲 Thêm vào Lịch iPhone</button>' +
-    '<p class="mut">Bấm nút trên, rồi chọn <b>Thêm tất cả</b>. Mỗi lịch có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút.</p>' +
+    '<p class="mut">Bấm nút trên, rồi chọn <b>Thêm tất cả</b>. Lịch có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc 22h30 tối hôm trước) và trước 30 phút. Việc Pending (⏳) có nhắc trước hạn 30 phút, lúc đến hạn và sáng hôm sau nếu quá hạn.</p>' +
     '<button class="btn" style="width:100%;margin-top:6px" data-act="impdone">Xong, mở app Giao việc</button></div>';
 }
 const ICS_HELP = {
@@ -538,9 +598,17 @@ function fire(v, kind){
   toast(msg);
   try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Lịch công việc", { body: msg, tag: v.title + v.date + kind }); } catch(e){}
 }
+function note(msg, tag){ toast(msg);
+  try { if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Việc Pending", { body: msg, tag }); } catch(e){} }
 function checkRem(){
   if (!me || me.role !== "leader" || !api) return; const now = Date.now();
+  const td = today(), hr = new Date(now).getHours();
   Object.entries(EV).forEach(([id,v]) => { const s = evState(v, now);
+    if (isTodo(v)){
+      if (s === "h1" && !v.n30){ v.n30 = true; note("⏰ Còn " + left(evAt(v) - now) + " đến hạn: " + v.title, v.title + "30"); api.evPatch(id, { n30:true }).catch(() => {}); }
+      else if (s === "past" && !v.nDue){ v.nDue = true; v.nag = td; note("🔴 Đã đến hạn, chưa xong: " + v.title, v.title + "due"); api.evPatch(id, { nDue:true, nag:td }).catch(() => {}); }
+      else if (s === "past" && v.nag !== td && hr >= 8){ v.nag = td; note("🔴 Quá hạn " + left(now - evAt(v)) + ", chưa xong: " + v.title, v.title + td); api.evPatch(id, { nag:td }).catch(() => {}); }
+      return; }
     if (s === "h1" && !v.n30){ v.n30 = v.n4 = true; fire(v, "h1"); api.evPatch(id, { n30:true, n4:true }).catch(() => {}); }
     else if (s === "d1" && !v.n4){ v.n4 = true; fire(v, "d1"); api.evPatch(id, { n4:true }).catch(() => {}); } });
 }
@@ -575,7 +643,7 @@ function leaderHTML(){
 
 function leaderCard(id, t){
   const s = tStat(t), P = parts(t), done = P.filter(x => x.p.state === "done").length;
-  let h = '<div class="card task '+s+'"><div class="row between"><div class="row">'+toTags(t)+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
+  let h = '<div class="card task '+s+'" data-card="'+id+'"><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
     '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dmy(t.due)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   const row = ({ e, k, p }) => {
@@ -614,7 +682,9 @@ function leaderCard(id, t){
 function newTaskHTML(){
   const P = people().filter(p => p.role === "member");
   const byG = Object.keys(GROUPS).map(g => [g, P.filter(p => p.groups[0] === g)]).filter(x => x[1].length);
+  const ft = fromTodo && EV[fromTodo];
   return '<div class="card"><div class="row between"><h2 style="margin:0">➕ Giao việc mới</h2><button class="btn sm" data-act="view" data-v="active">Đóng</button></div>' +
+    (ft ? '<div class="alert y" style="margin:10px 0 0">⏳ Đang giao từ <b>Việc Pending của bạn</b>: “'+esc(ft.title)+'”. Chọn phòng/nhóm hoặc cán bộ cùng thực hiện rồi bấm Giao việc. <button class="btn sm" data-act="unlink">Bỏ liên kết</button></div>' : '') +
     '<label>Giao cho</label><p class="mut" style="margin:2px 0 6px">☑ Tích ô vuông để giao <b>cả phòng/nhóm</b> (cả phòng thấy việc). Bấm vào <b>tên phòng</b> để mở danh sách và chọn từng người (chỉ người được chọn thấy việc).</p>' +
     '<input id="n-q" placeholder="🔍 Tìm tên cán bộ…" style="width:100%">' +
     '<div class="glist">' + Object.entries(GROUPS).map(([g,G]) => { const mem = G.members.map(id => PEOPLE[id]).filter(Boolean), op = openG.has(g);
@@ -757,14 +827,29 @@ document.addEventListener("click", async ev => {
   if (a === "ical" && EV[id]){ const r = openIcs([[id, EV[id]]], "lich-" + EV[id].date); icsMsg = ICS_HELP[r];
     if (r === "ios" || r === "file" || r === "safari") api.evPatch(id, { icalAt: now }).catch(() => {}); render(); return; }
   if (a === "icalall"){
-    const fut = Object.entries(EV).filter(([,v]) => !v.done && evAt(v) >= now), L = fut.some(([,v]) => !v.icalAt) ? fut.filter(([,v]) => !v.icalAt) : fut;
+    const wantTodo = b.dataset.k === "todo";
+    const fut = Object.entries(EV).filter(([,v]) => !v.done && evAt(v) >= now && isTodo(v) === wantTodo), L = fut.some(([,v]) => !v.icalAt) ? fut.filter(([,v]) => !v.icalAt) : fut;
     if (!L.length) return;
-    const r = openIcs(L, "lich-cong-viec"); icsMsg = ICS_HELP[r];
+    const r = openIcs(L, wantTodo ? "viec-pending" : "lich-cong-viec"); icsMsg = ICS_HELP[r];
     if (r === "ios" || r === "file" || r === "safari") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
-  if (a === "evdone" && EV[id]){ const dn = b.dataset.v === "1"; return run(api.evPatch(id, { done: dn, doneAt: dn ? now : null }), dn ? "✅ Đã xác nhận hoàn thành" : "Đã chuyển lại thành chưa xong"); }
+  if (a === "todo2task" && EV[id]){
+    const v = EV[id]; fromTodo = id; drafts["n-t"] = v.title; drafts["n-due"] = v.date < today() ? today() : v.date;
+    sel.g.clear(); sel.p.clear(); mtab = "tasks"; view = "new"; open = null; render(); scrollTo(0, 0); return; }
+  if (a === "unlink"){ fromTodo = null; render(); return; }
+  if (a === "gotask"){ mtab = "tasks"; gFilter = "all"; const t2 = T[id]; view = t2 && tDone(t2) ? "done" : t2 && tHas(t2, "pend") ? "pend" : "active"; render();
+    setTimeout(() => { const el = document.querySelector('[data-card="'+id+'"]'); if (el){ el.scrollIntoView({ block:"center" }); el.classList.add("flash"); } }, 50); return; }
+  if (a === "tdadd"){
+    const title = ($("td-t").value || "").trim().slice(0, 300), date = $("td-d").value, time = $("td-h").value || "17:00";
+    if (!title){ toast("Nhập nội dung việc"); return; } if (!date){ toast("Chọn ngày phải xong"); return; }
+    const v = { kind:"todo", title, date, time, done:false, createdAt:now }, d = evAt(v) - now;
+    if (d <= M30) v.n30 = true; if (d < 0){ v.nDue = true; v.nag = today(); }
+    delete drafts["td-t"];
+    return run(api.evAdd(v), "Đã thêm việc, hạn " + time + " " + dmy(date));
+  }
+  if (a === "evdone" && EV[id]){ const dn = b.dataset.v === "1"; return run(api.evPatch(id, { done: dn, doneAt: dn ? now : null }), dn ? (EV[id].kind === "todo" ? "✅ Đã hoàn thành việc" : "✅ Đã xác nhận hoàn thành") : "Đã chuyển lại thành chưa xong"); }
   if (a === "evdel" && EV[id]){ if (evDel !== id){ evDel = id; render(); setTimeout(() => { if (evDel === id){ evDel = null; render(); } }, 4000); return; }
-    evDel = null; return run(api.evDel(id), "Đã xoá lịch"); }
-  if (a === "view"){ view = b.dataset.v; open = null; render(); return; }
+    evDel = null; return run(api.evDel(id), "Đã xoá"); }
+  if (a === "view"){ view = b.dataset.v; open = null; if (view !== "new") fromTodo = null; render(); return; }
   if (a === "gf"){ gFilter = b.dataset.g; render(); return; }
   if (a === "create"){
     const { gs, ppl, all } = picked();
@@ -774,8 +859,11 @@ document.addEventListener("click", async ev => {
     if (!due){ toast("Chọn hạn hoàn thành"); return; }
     const P = {}; all.forEach(e => P[key(e)] = { state:"doing", due });
     ["n-t","n-due"].forEach(x => delete drafts[x]); sel.g.clear(); sel.p.clear(); view = "active"; gFilter = "all";
-    return run(api.add({ groups:gs, people:ppl, title, desc, due, assignees:all, parts:P, createdBy:me.email, createdAt:now, log:[{ at:now, by:me.email, t:"assign", due }] }),
-      "Đã giao việc cho " + (gs.length ? gs.map(g => grp(g).name).join(", ") + (ppl.length ? " + " : "") : "") + ppl.map(nameOf).join(", "));
+    const src = fromTodo && EV[fromTodo] ? fromTodo : null; fromTodo = null;
+    const o = { groups:gs, people:ppl, title, desc, due, assignees:all, parts:P, createdBy:me.email, createdAt:now, log:[{ at:now, by:me.email, t:"assign", due }] };
+    if (src) o.fromTodo = src;
+    const msg = "Đã giao việc cho " + (gs.length ? gs.map(g => grp(g).name).join(", ") + (ppl.length ? " + " : "") : "") + ppl.map(nameOf).join(", ");
+    return run(api.add(o).then(nid => { if (src && nid) return api.evPatch(src, { taskId: nid }); }), msg);
   }
   if (a === "nudgeall" && t){
     const f = {}; parts(t).filter(x => x.p.state === "doing").forEach(x => f["parts."+x.k] = { ...x.p, nudgedAt: now });
