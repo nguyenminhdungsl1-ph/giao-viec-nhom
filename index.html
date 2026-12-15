@@ -337,7 +337,7 @@ function initLocal(){
      ["Hội nghị triển khai kế hoạch kinh doanh năm mới", d(40), "08:30", false],
      ["Ký tờ trình thi đua quý IV", d(-1), "10:00", true]].forEach(([title, date, time, done], i) => {
       const v = { title, date, time, done, createdAt: now - 864e5 }; const at = evAt(v);
-      if (at - now <= 864e5) v.n1d = true; if (at - now <= 36e5) v.n1h = true; if (done) v.doneAt = now - 36e5;
+      if (now >= remind1(v)) v.n4 = true; if (at - now <= M30) v.n30 = true; if (done) v.doneAt = now - 36e5;
       EV["ev"+i] = v; });
     try { localStorage.setItem(K, JSON.stringify({ tasks:T, sched:EV })); } catch(e){}
   }
@@ -353,7 +353,7 @@ function render(){
   if (bootErr) b += '<div class="bn err">'+esc(bootErr)+'</div>';
   $("banner").innerHTML = b;
   $("who").innerHTML = me ? esc((me.role === "leader" ? "👑 " : "👤 ") + me.name) + ' <button class="btn sm" data-act="logout">Đăng xuất</button>' : "";
-  $("app").innerHTML = !me ? loginHTML() : me.role === "leader" ? leaderShell() : memberHTML();
+  $("app").innerHTML = importList ? importHTML() : !me ? loginHTML() : me.role === "leader" ? leaderShell() : memberHTML();
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) render(); }, 0));
 setInterval(() => { if (render.day !== today()){ render.day = today(); if (me) render(); } }, 60000);
@@ -401,7 +401,7 @@ function leaderShell(){
     '<button class="mt'+(mtab === "cal" ? ' on' : '')+'" data-act="mtab" data-v="cal">📅 Quản lý lịch công việc'+(A.length ? ' <span class="badge">'+A.length+'</span>' : '')+'</button></div>';
   if (mtab === "cal") return tabs + calHTML(now);
   const hot = A.filter(x => x.s === "h1");
-  const strip = A.length ? '<button class="alert '+(hot.length ? 'r' : 'y')+' strip" data-act="mtab" data-v="cal">📅 '+(hot.length ? '<b>Còn dưới 1 giờ:</b> '+hot.map(x => esc(x.v.title)+' ('+esc(hm(x.v))+')').join(", ") : '<b>'+A.length+' lịch</b> cần chú ý trong 24 giờ tới')+' · Xem lịch ›</button>' : '';
+  const strip = A.length ? '<button class="alert '+(hot.length ? 'r' : 'y')+' strip" data-act="mtab" data-v="cal">📅 '+(hot.length ? '<b>Còn dưới 30 phút:</b> '+hot.map(x => esc(x.v.title)+' ('+esc(hm(x.v))+')').join(", ") : '<b>'+A.length+' lịch</b> sắp đến giờ')+' · Xem lịch ›</button>' : '';
   return tabs + strip + leaderHTML();
 }
 
@@ -409,7 +409,12 @@ function leaderShell(){
 function hm(v){ return v.time || "08:00"; }
 function evAt(v){ const [y,m,d] = v.date.split("-").map(Number), [hh,mm] = hm(v).split(":").map(Number); return new Date(y, m-1, d, hh, mm).getTime(); }
 function left(ms){ const m = Math.max(1, Math.round(ms / 6e4)); if (m < 60) return m + " phút"; const h = Math.floor(m / 60); if (h < 24) return h + " giờ" + (m % 60 ? " " + (m % 60) + " phút" : ""); const dd = Math.round(h / 24); return dd + " ngày"; }
-function evState(v, now){ if (v.done) return "done"; const d = evAt(v) - now; return d < 0 ? "past" : d <= 36e5 ? "h1" : d <= 864e5 ? "d1" : "later"; }
+// Lời nhắc 1: trước 3 giờ; nếu rơi vào trước 6h sáng thì dời về 22h30 tối hôm trước. Lời nhắc 2: trước 30 phút.
+function remind1(v){ const r = new Date(evAt(v) - 3 * 36e5);
+  if (r.getHours() < 6) return new Date(r.getFullYear(), r.getMonth(), r.getDate() - 1, 22, 30).getTime();
+  return r.getTime(); }
+const M30 = 30 * 6e4;
+function evState(v, now){ if (v.done) return "done"; const d = evAt(v) - now; return d < 0 ? "past" : d <= M30 ? "h1" : now >= remind1(v) ? "d1" : "later"; }
 function calAlerts(now){ return Object.entries(EV).map(([id,v]) => ({ id, v, s: evState(v, now) })).filter(x => ["past","h1","d1"].includes(x.s)).sort((a,b) => evAt(a.v) - evAt(b.v)); }
 function evPill(v, now){ const s = evState(v, now), d = evAt(v) - now;
   return s === "done" ? '<span class="pill p-done">✅ Đã xong</span>' : s === "past" ? '<span class="pill p-late">Quá giờ '+left(-d)+'</span>' :
@@ -418,7 +423,7 @@ function evRow(id, v, now){
   const dl = v.date === today() ? "Hôm nay · " : v.date === addDays(today(), 1) ? "Ngày mai · " : "";
   return '<div class="ev '+evState(v, now)+'">' +
     '<div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div><div class="mut">'+dl+dmy(v.date)+' '+evPill(v, now)+(v.done && v.doneAt ? ' · xong lúc '+when(v.doneAt) : '')+'</div></div>' +
-    (v.done || evAt(v) < now ? '' : '<button class="btn sm ios'+(v.icalAt ? ' did' : '')+'" data-act="ical" data-id="'+id+'" title="Thêm vào app Lịch của iPhone, có nhắc trước 1 ngày và 1 giờ" aria-label="Thêm vào Lịch iPhone">'+(v.icalAt ? '✓<span class="lbl"> Đã thêm iPhone</span>' : '📲<span class="lbl"> Lịch iPhone</span>')+'</button>') +
+    (v.done || evAt(v) < now ? '' : '<button class="btn sm ios'+(v.icalAt ? ' did' : '')+'" data-act="ical" data-id="'+id+'" title="Thêm vào app Lịch của iPhone, có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút" aria-label="Thêm vào Lịch iPhone">'+(v.icalAt ? '✓<span class="lbl"> Đã thêm iPhone</span>' : '📲<span class="lbl"> Lịch iPhone</span>')+'</button>') +
     (v.done ? '<button class="btn sm" data-act="evdone" data-v="0" data-id="'+id+'" title="Chuyển lại thành chưa xong">↩︎<span class="lbl"> Hoàn tác</span></button>'
       : '<button class="btn sm okb" data-act="evdone" data-v="1" data-id="'+id+'" aria-label="Xác nhận hoàn thành: '+esc(v.title)+'">OK</button>') +
     '<button class="btn sm no" data-act="evdel" data-id="'+id+'">'+(evDel === id ? "Xoá?" : "✕")+'</button></div>';
@@ -434,7 +439,7 @@ function calHTML(now){
   const todo = all.filter(([,v]) => !v.done), done = all.filter(([,v]) => v.done).sort(([,a],[,b]) => (b.doneAt||0) - (a.doneAt||0));
   const A = calAlerts(now);
   let h = A.filter(x => x.s === "h1").map(x => '<div class="alert r">⏰ <b>Còn '+left(evAt(x.v) - now)+':</b> '+esc(x.v.title)+' lúc '+esc(hm(x.v))+'</div>').join("") +
-    (A.some(x => x.s === "d1") ? '<div class="alert y">🔔 <b>Trong 24 giờ tới:</b> '+A.filter(x => x.s === "d1").map(x => esc(x.v.title)+' ('+esc(hm(x.v))+' '+dmy(x.v.date)+')').join("; ")+'</div>' : '') +
+    (A.some(x => x.s === "d1") ? '<div class="alert y">🔔 <b>Sắp đến giờ:</b> '+A.filter(x => x.s === "d1").map(x => esc(x.v.title)+' ('+esc(hm(x.v))+' '+dmy(x.v.date)+')').join("; ")+'</div>' : '') +
     (A.some(x => x.s === "past") ? '<div class="alert r">⚠️ <b>'+A.filter(x => x.s === "past").length+' lịch đã qua giờ</b> nhưng chưa bấm OK hoàn thành.</div>' : '');
   if (icsMsg) h = '<div class="alert y">📲 '+icsMsg+'<br><button class="btn sm" data-act="icsok">Đã hiểu</button></div>' + h;
   if (typeof Notification !== "undefined" && Notification.permission === "default")
@@ -443,11 +448,11 @@ function calHTML(now){
   h += '<div class="card"><h2>➕ Thêm lịch</h2><label>Nội dung<input id="ev-t" data-d="ev-t" value="'+esc(dval("ev-t"))+'" placeholder="VD: Họp với Hội sở về chỉ tiêu 2027"></label>' +
     '<div class="row2"><label>Ngày<input id="ev-d" type="date" data-d="ev-d" value="'+esc(dval("ev-d", today()))+'"></label>' +
     '<label>Giờ<input id="ev-h" type="time" data-d="ev-h" value="'+esc(dval("ev-h", String(nx.getHours()).padStart(2,"0")+":00"))+'"></label></div>' +
-    '<button class="btn main" data-act="evadd">Thêm vào lịch</button><p class="mut" style="margin:8px 0 0">Tự nhắc trước 1 ngày và trước 1 giờ.</p></div>';
+    '<button class="btn main" data-act="evadd">Thêm vào lịch</button><p class="mut" style="margin:8px 0 0">Tự nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút.</p></div>';
   const past = todo.filter(([,v]) => evAt(v) < now);
   const fut = todo.filter(([,v]) => evAt(v) >= now), newF = fut.filter(([,v]) => !v.icalAt);
   if (fut.length) h += '<button class="btn ios" style="width:100%;margin-bottom:6px" data-act="icalall">📲 Thêm '+(newF.length ? newF.length+' lịch chưa thêm' : 'tất cả '+fut.length+' lịch sắp tới')+' vào Lịch iPhone</button>' +
-    '<p class="mut" style="margin:0 0 6px">Trên iPhone: mở bằng Safari, bấm nút, chọn <b>Thêm tất cả</b>. iPhone sẽ tự nhắc trước 1 ngày và trước 1 giờ, kể cả khi không mở app này.</p>';
+    '<p class="mut" style="margin:0 0 6px">Trên iPhone: mở bằng Safari, bấm nút, chọn <b>Thêm tất cả</b>. iPhone sẽ tự nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút, kể cả khi không mở app này.</p>';
   if (past.length) h += '<h3>⚠️ Đã qua giờ, chưa xác nhận hoàn thành</h3><div class="card evl">' + past.map(([id,v]) => evRow(id, v, now)).join("") + '</div>';
   const up = todo.filter(([,v]) => evAt(v) >= now), y = today().slice(0,4), mo = +today().slice(5,7);
   const P = [["w","📆 Tuần này"],["m","🗓️ Tháng này (tháng "+mo+")"],["y","📅 Năm nay ("+y+")"],["n","⏭️ Năm sau trở đi"]];
@@ -469,8 +474,8 @@ function icsText(list){
   list.forEach(([id, v]) => { const at = evAt(v);
     L.push("BEGIN:VEVENT", "UID:" + id + "@giaoviec-nhom", "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(at), "DTEND:" + z(at + 36e5),
       "SUMMARY:" + tx(v.title), "DESCRIPTION:" + tx("Từ Quản lý lịch công việc"),
-      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Ngày mai: " + v.title), "TRIGGER:-P1D", "END:VALARM",
-      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Còn 1 giờ: " + v.title), "TRIGGER:-PT1H", "END:VALARM",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Sắp đến lịch lúc " + hm(v) + ": " + v.title), "TRIGGER;VALUE=DATE-TIME:" + z(remind1(v)), "END:VALARM",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + tx("Còn 30 phút: " + v.title), "TRIGGER:-PT30M", "END:VALARM",
       "END:VEVENT"); });
   L.push("END:VCALENDAR");
   return L.map(fold).join("\r\n") + "\r\n";
@@ -481,7 +486,7 @@ function openIcs(list, name){
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const inapp = ios && /CriOS|FxiOS|EdgiOS|Zalo|FBAN|FBAV|Instagram|Line\//i.test(ua);
   const standalone = ios && (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
-  if (inapp || standalone) return "inapp";
+  if (inapp || standalone) return toSafari(list) ? "safari" : "inapp";
   try {
     const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     if (ios){ location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000); return "ios"; }
@@ -489,14 +494,45 @@ function openIcs(list, name){
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return "file";
   } catch(e){ return ""; }
 }
+// Gói lịch vào đường dẫn (#ics=...) rồi mở bằng Safari: Safari tự hiện bảng "Thêm vào Lịch", không cần đăng nhập.
+// Phần sau dấu # chỉ nằm trên máy, không gửi lên máy chủ nào.
+function packIcs(list){
+  const j = JSON.stringify(list.map(([id, v]) => [id, v.title, v.date, hm(v)]));
+  return btoa(String.fromCharCode(...new TextEncoder().encode(j))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unpackIcs(str){
+  try { const b = atob(str.replace(/-/g, "+").replace(/_/g, "/")), u = Uint8Array.from(b, c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(u)).map(([id, title, date, time]) => [String(id), { title: String(title), date: String(date), time: String(time) }])
+      .filter(([, v]) => /^\d{4}-\d{2}-\d{2}$/.test(v.date) && /^\d{2}:\d{2}$/.test(v.time)); } catch(e){ return null; }
+}
+let safariUrl = "";
+function toSafari(list){
+  if (location.protocol !== "https:") return false;
+  safariUrl = location.origin + location.pathname + "#ics=" + packIcs(list);
+  try { location.href = "x-safari-" + safariUrl; } catch(e){}
+  // Máy chưa hỗ trợ (iOS cũ): còn ở lại trang sau 1,5 giây thì hiện nút mở Safari
+  setTimeout(() => { if (!document.hidden){ icsMsg = ICS_HELP.fallback.replace("{u}", esc(safariUrl)); render(); } }, 1500);
+  return true;
+}
+let importList = null, importTried = false;
+function importHTML(){
+  const L = importList;
+  return '<div class="card login" style="max-width:460px"><h2>📲 Thêm '+L.length+' lịch vào iPhone</h2>' +
+    '<div class="evl" style="padding:0">' + L.map(([, v]) => '<div class="ev"><div class="evb"><div class="evt"><b>'+esc(hm(v))+'</b> '+esc(v.title)+'</div><div class="mut">'+dmy(v.date)+'</div></div></div>').join("") + '</div>' +
+    '<button class="btn main" data-act="imp">📲 Thêm vào Lịch iPhone</button>' +
+    '<p class="mut">Bấm nút trên, rồi chọn <b>Thêm tất cả</b>. Mỗi lịch có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút.</p>' +
+    '<button class="btn" style="width:100%;margin-top:6px" data-act="impdone">Xong, mở app Giao việc</button></div>';
+}
 const ICS_HELP = {
+  safari: "Đang mở Safari để thêm lịch… Khi Safari hiện bảng lịch, bấm <b>Thêm tất cả</b>.",
+  fallback: "iPhone này chưa tự mở được Safari. Bấm vào đây: <a href=\"{u}\" target=\"_blank\" rel=\"noopener\"><b>📲 Mở bằng Safari để thêm lịch</b></a>",
   ios: "Trên iPhone sẽ hiện bảng lịch: bấm <b>Thêm tất cả</b> (hoặc <b>Thêm vào Lịch</b>). Nếu không thấy gì, hãy chắc chắn bạn đang mở app bằng <b>Safari</b>.",
   inapp: "Trình duyệt này không thêm được lịch vào iPhone. Hãy mở link app bằng <b>Safari</b> (bấm ⋯ hoặc biểu tượng la bàn → <b>Mở trong Safari</b>) rồi bấm lại nút 📲. Nếu đã thêm app ra màn hình chính, cũng hãy mở bằng Safari.",
   file: "Đã tải file lịch <b>.ics</b> về thư mục <b>Tải về (Downloads)</b> của máy tính. Mở file đó (nháy đúp) để thêm vào app <b>Lịch</b> trên Mac, chọn lịch <b>iCloud</b>: lịch sẽ tự hiện cả trên iPhone. Với Outlook: mở file bằng Outlook rồi bấm Lưu.",
   "": "Không tạo được file lịch trên trình duyệt này."
 };
 
-// Nhắc trước 1 ngày và trước 1 giờ (chạy khi trưởng nhóm đang mở app)
+// Nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút (chạy khi trưởng nhóm đang mở app)
 function fire(v, kind){
   const msg = (kind === "h1" ? "⏰ Còn " : "🔔 Nhắc lịch: còn ") + left(evAt(v) - Date.now()) + " · " + v.title + " lúc " + hm(v) + " " + dmy(v.date);
   toast(msg);
@@ -505,8 +541,8 @@ function fire(v, kind){
 function checkRem(){
   if (!me || me.role !== "leader" || !api) return; const now = Date.now();
   Object.entries(EV).forEach(([id,v]) => { const s = evState(v, now);
-    if (s === "h1" && !v.n1h){ v.n1h = v.n1d = true; fire(v, "h1"); api.evPatch(id, { n1h:true, n1d:true }).catch(() => {}); }
-    else if (s === "d1" && !v.n1d){ v.n1d = true; fire(v, "d1"); api.evPatch(id, { n1d:true }).catch(() => {}); } });
+    if (s === "h1" && !v.n30){ v.n30 = v.n4 = true; fire(v, "h1"); api.evPatch(id, { n30:true, n4:true }).catch(() => {}); }
+    else if (s === "d1" && !v.n4){ v.n4 = true; fire(v, "d1"); api.evPatch(id, { n4:true }).catch(() => {}); } });
 }
 setInterval(() => { checkRem(); if (me && me.role === "leader" && !(mtab === "tasks" && view === "new")) render(); }, 30000);
 
@@ -675,6 +711,8 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, k = b.dataset.k, t = id && T[id];
   if (a !== "del") delAsk = null;
+  if (a === "imp" && importList){ const r = openIcs(importList, "lich-cong-viec"); if (r !== "ios" && r !== "file"){ icsMsg = ""; toast("Hãy mở trang này bằng Safari"); } return; }
+  if (a === "impdone"){ importList = null; history.replaceState(null, "", location.pathname); render(); return; }
   if (a === "pick"){ loginErr = ""; const w = whoIs(b.dataset.e);
     if (mode === "fb" && w && w.role === "leader"){ pickE = w.email; render(); const i = $("l-p"); if (i) i.focus(); return; }
     try { await api.login(b.dataset.e); } catch(err){ loginErr = "Không vào được: " + (err.code || err.message) + ". Kiểm tra đã bật đăng nhập Anonymous trong Firebase chưa."; render(); } return; }
@@ -711,18 +749,18 @@ document.addEventListener("click", async ev => {
     const title = ($("ev-t").value || "").trim().slice(0, 300), date = $("ev-d").value, time = $("ev-h").value || "08:00";
     if (!title){ toast("Nhập nội dung lịch"); return; } if (!date){ toast("Chọn ngày"); return; }
     const v = { title, date, time, done:false, createdAt:now }, d = evAt(v) - now;
-    if (d <= 864e5) v.n1d = true; if (d <= 36e5) v.n1h = true;
+    if (now >= remind1(v)) v.n4 = true; if (d <= M30) v.n30 = true;
     ["ev-t","ev-h"].forEach(x => delete drafts[x]);
     return run(api.evAdd(v), "Đã thêm lịch " + hm(v) + " " + dmy(date));
   }
   if (a === "icsok"){ icsMsg = ""; render(); return; }
   if (a === "ical" && EV[id]){ const r = openIcs([[id, EV[id]]], "lich-" + EV[id].date); icsMsg = ICS_HELP[r];
-    if (r === "ios" || r === "file") api.evPatch(id, { icalAt: now }).catch(() => {}); render(); return; }
+    if (r === "ios" || r === "file" || r === "safari") api.evPatch(id, { icalAt: now }).catch(() => {}); render(); return; }
   if (a === "icalall"){
     const fut = Object.entries(EV).filter(([,v]) => !v.done && evAt(v) >= now), L = fut.some(([,v]) => !v.icalAt) ? fut.filter(([,v]) => !v.icalAt) : fut;
     if (!L.length) return;
     const r = openIcs(L, "lich-cong-viec"); icsMsg = ICS_HELP[r];
-    if (r === "ios" || r === "file") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
+    if (r === "ios" || r === "file" || r === "safari") L.forEach(([i]) => api.evPatch(i, { icalAt: now }).catch(() => {})); render(); return; }
   if (a === "evdone" && EV[id]){ const dn = b.dataset.v === "1"; return run(api.evPatch(id, { done: dn, doneAt: dn ? now : null }), dn ? "✅ Đã xác nhận hoàn thành" : "Đã chuyển lại thành chưa xong"); }
   if (a === "evdel" && EV[id]){ if (evDel !== id){ evDel = id; render(); setTimeout(() => { if (evDel === id){ evDel = null; render(); } }, 4000); return; }
     evDel = null; return run(api.evDel(id), "Đã xoá lịch"); }
@@ -767,10 +805,13 @@ document.addEventListener("click", async ev => {
 });
 
 /* ---------- Khởi động ---------- */
+if (location.hash.startsWith("#ics=")){ importList = unpackIcs(location.hash.slice(5)); if (importList && !importList.length) importList = null; }
 try { if (mode === "fb") await initFirebase(); else initLocal(); }
 catch(e){ bootErr = "Không khởi động được: " + (e.message || e); }
 render();
 setTimeout(checkRem, 800);
+// Mở từ app màn hình chính: tự bật bảng "Thêm vào Lịch" luôn, không cần bấm thêm
+if (importList && !importTried){ importTried = true; setTimeout(() => openIcs(importList, "lich-cong-viec"), 600); }
 </script>
 </body>
 </html>
