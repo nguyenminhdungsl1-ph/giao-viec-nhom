@@ -125,6 +125,13 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .clist tbody tr:first-child td{border-top:0}
 .clist tr.late td.nm,.clist tr.late td.ph{color:var(--red)}
 .clist tr.pend td{background:#f0faf9}
+.clist tr.tk td{background:color-mix(in srgb,var(--tc) 7%,#fff)}
+.clist tr.tk td:first-child{border-left:5px solid var(--tc)}
+.clist tr.tk.first td{border-top:3px solid #fff}
+.clist tr.tk .tl{color:var(--tc)}
+.clist tr.xrow.tk td{background:color-mix(in srgb,var(--tc) 7%,#fff);padding:8px 6px}
+.card.task.tcol{border-left:7px solid var(--tc);background:linear-gradient(color-mix(in srgb,var(--tc) 10%,#fff),#fff 90px)}
+.card.task.tcol .tt{color:var(--tc)}
 .clist .tl{font:inherit;font-weight:700;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:var(--fg)}
 .clist .tl small{display:block;font-weight:400;color:var(--mut);font-size:12px}
 .clist .nm{font-weight:600;white-space:nowrap}
@@ -133,6 +140,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .clist tr.xrow td{background:var(--bg);padding:8px 0}
 @media(max-width:600px){
   .clist thead{display:none}
+  .clist tr.tk{background:color-mix(in srgb,var(--tc) 7%,#fff);border-left:5px solid var(--tc)}
+  .clist tr.tk td{background:transparent}
+  .clist tr.tk.first{border-top:3px solid #fff}
   .clist tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tc tc" "nm stc" "ph stc";column-gap:8px;border-bottom:1px solid #edf3f2;padding:4px 0}
   .clist tr.first{border-top:2px solid var(--bd);padding-top:8px}
   .clist td{border:0!important;padding:1px 2px}
@@ -781,9 +791,9 @@ function leaderHTML(){
   if (!L.length) return h + '<div class="card empty">'+(view === "pend" ? "Không có báo cáo nào chờ duyệt." : view === "late" ? "Không có việc quá hạn 👍" : "Chưa có việc nào.")+'</div>';
   if (view === "done"){
     const byM = {}; L.forEach(x => { const d = new Date(x[1].doneAt || x[1].createdAt || 0), m = "Tháng "+(d.getMonth()+1)+"/"+d.getFullYear(); (byM[m] = byM[m] || []).push(x); });
-    return h + Object.entries(byM).map(([m, xs]) => '<details open><summary><b>'+m+'</b> · '+xs.length+' việc</summary>'+(lay === "compact" ? compactHTML(xs) : xs.map(([id,t]) => leaderCard(id,t)).join(""))+'</details>').join("");
+    return h + Object.entries(byM).map(([m, xs]) => '<details open><summary><b>'+m+'</b> · '+xs.length+' việc</summary>'+(lay === "compact" ? compactHTML(xs) : xs.map(([id,t], i) => leaderCard(id, t, tcol(i))).join(""))+'</details>').join("");
   }
-  return h + (lay === "compact" ? compactHTML(L) : L.map(([id,t]) => leaderCard(id,t)).join(""));
+  return h + (lay === "compact" ? compactHTML(L) : L.map(([id,t], i) => leaderCard(id, t, tcol(i))).join(""));
 }
 
 // Dạng rút gọn: mỗi dòng = Tiêu đề · Tên · Phòng · Trạng thái. Bấm tiêu đề để mở chi tiết (duyệt, gia hạn, nhắc…)
@@ -880,21 +890,23 @@ function shortSt(p){
 function compactHTML(L){
   const rank = { pend:0, late:1, today:2, soon:3, doing:4, done:5 };
   let h = '<div class="card ct"><table class="clist"><thead><tr><th>Tiêu đề</th><th>Tên</th><th>Phòng</th><th>Trạng thái</th></tr></thead><tbody>';
-  L.forEach(([id, t]) => {
+  L.forEach(([id, t], idx) => { const col = tcol(idx);
     const P = parts(t).slice().sort((a,b) => rank[st(a.p)] - rank[st(b.p)]), nd = P.filter(x => x.p.state === "done").length, op = openT.has(id);
     P.forEach((x, i) => {
-      h += '<tr class="'+(i === 0 ? 'first ' : '')+st(x.p)+'">' +
+      h += '<tr class="tk '+(i === 0 ? 'first ' : '')+st(x.p)+'" style="--tc:'+col+'">' +
         '<td class="tc">'+(i === 0 ? '<button class="tl" data-act="xt" data-id="'+id+'" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'<small>'+(tGroups(t).length ? 'Giao: '+esc(tGroups(t).map(g => grp(g).name).join(", "))+' · ' : '')+'Hạn '+dueTxt(t)+' · '+nd+'/'+P.length+' xong'+(t.fromTodo ? ' · ⏳ từ việc Pending' : '')+'</small></button>' : '')+'</td>' +
         '<td class="nm">'+esc(nameOf(x.e))+'</td><td class="ph">'+esc(phongOf(t, x.e))+'</td><td class="stc">'+shortSt(x.p)+'</td></tr>';
     });
-    if (op) h += '<tr class="xrow"><td colspan="4">'+leaderCard(id, t)+'</td></tr>';
+    if (op) h += '<tr class="xrow tk" style="--tc:'+col+'"><td colspan="4">'+leaderCard(id, t, col)+'</td></tr>';
   });
   return h + '</tbody></table></div><p class="mut" style="margin:-4px 0 10px">Bấm vào tiêu đề để mở chi tiết: duyệt, yêu cầu làm tiếp, gia hạn, nhắc.</p>';
 }
 
-function leaderCard(id, t){
+const TASK_COLORS = ["#0b7285", "#c2410c", "#7c3aed", "#15803d", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f", "#9f1239", "#0e7490"];
+const tcol = i => TASK_COLORS[i % TASK_COLORS.length];
+function leaderCard(id, t, col){
   const s = tStat(t), P = parts(t), done = P.filter(x => x.p.state === "done").length;
-  let h = '<div class="card task '+s+'" data-card="'+id+'"><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+(t.fromTask && T[t.fromTask] ? ' <span class="grp" style="--c:#b08800">↪️ Chuyển tiếp từ việc của '+esc(nameOf(T[t.fromTask].createdBy))+'</span>' : '')+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
+  let h = '<div class="card task '+s+(col ? ' tcol' : '')+'" data-card="'+id+'"'+(col ? ' style="--tc:'+col+'"' : '')+'><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+(t.fromTask && T[t.fromTask] ? ' <span class="grp" style="--c:#b08800">↪️ Chuyển tiếp từ việc của '+esc(nameOf(T[t.fromTask].createdBy))+'</span>' : '')+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
     '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dueTxt(t)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   const row = ({ e, k, p }) => {
@@ -976,8 +988,8 @@ function givenHTML(given, waiting, lateG){
   h += '<p class="mut" style="margin:0 0 10px">Việc bạn giao cho đồng nghiệp chỉ bạn và người nhận thấy; Ban giám đốc không xem ở màn hình của mình. Bạn là người duyệt báo cáo.</p>';
   if (lateG) h += '<div class="alert r">🔴 <b>'+lateG+' việc bạn giao đã quá hạn</b> mà người nhận chưa báo cáo.</div>';
   h += '<h3>📤 Đang thực hiện <span class="mut">· '+open.length+' việc'+(waiting ? ' · '+waiting+' chờ bạn duyệt' : '')+'</span></h3>' +
-    (open.length ? open.map(([id,t]) => leaderCard(id, t)).join("") : '<div class="card empty">Bạn chưa giao việc nào đang chạy.</div>');
-  if (done.length) h += '<details><summary><b>📁 Đã hoàn thành ('+done.length+')</b></summary>'+done.map(([id,t]) => leaderCard(id, t)).join("")+'</details>';
+    (open.length ? open.map(([id,t], i) => leaderCard(id, t, tcol(i))).join("") : '<div class="card empty">Bạn chưa giao việc nào đang chạy.</div>');
+  if (done.length) h += '<details><summary><b>📁 Đã hoàn thành ('+done.length+')</b></summary>'+done.map(([id,t], i) => leaderCard(id, t, tcol(i))).join("")+'</details>';
   return h;
 }
 function mineHTML(){
