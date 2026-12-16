@@ -154,6 +154,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .lk .btn{margin-left:4px}
 .btn.give{border-color:var(--gold2);color:#7a5a00}
 .card.flash{box-shadow:0 0 0 3px var(--gold)}
+.btn.okall{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800;margin-left:6px}
+.btn.okall.ask{background:var(--gold);border-color:var(--gold2);color:#0f2f2d}
+.clist .tc .btn.okall{margin:6px 0 2px;display:table;min-height:32px;padding:4px 12px}
 .btn.okb{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800;min-width:52px}
 .evc{margin:0;display:flex;align-items:center}
 .evc input{width:26px;height:26px;margin:0;accent-color:var(--ok);cursor:pointer}
@@ -321,7 +324,7 @@ const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
 let lay = (() => { try { return localStorage.getItem("gv_lay") || "compact"; } catch(e){ return "compact"; } })(); const openT = new Set();
-let fwdFrom = null;
+let fwdFrom = null, okAsk = null;
 let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
@@ -535,6 +538,7 @@ function logHTML(t){
       case "assign": return who + " giao việc, hạn " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "report": return who + " báo cáo hoàn thành";
       case "approve": return who + " duyệt xong phần của " + whom;
+      case "okall": return who + " tự phê duyệt: xác nhận cả việc đã hoàn thành";
       case "rework": return who + " yêu cầu " + whom + " làm tiếp, hạn mới " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "extend": return who + " gia hạn cho " + whom + " đến " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "nudge": return who + " nhắc " + whom;
@@ -894,7 +898,7 @@ function compactHTML(L){
     const P = parts(t).slice().sort((a,b) => rank[st(a.p)] - rank[st(b.p)]), nd = P.filter(x => x.p.state === "done").length, op = openT.has(id);
     P.forEach((x, i) => {
       h += '<tr class="tk '+(i === 0 ? 'first ' : '')+st(x.p)+'" style="--tc:'+col+'">' +
-        '<td class="tc">'+(i === 0 ? '<button class="tl" data-act="xt" data-id="'+id+'" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'<small>'+(tGroups(t).length ? 'Giao: '+esc(tGroups(t).map(g => grp(g).name).join(", "))+' · ' : '')+'Hạn '+dueTxt(t)+' · '+nd+'/'+P.length+' xong'+(t.fromTodo ? ' · ⏳ từ việc Pending' : '')+'</small></button>' : '')+'</td>' +
+        '<td class="tc">'+(i === 0 ? '<button class="tl" data-act="xt" data-id="'+id+'" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'<small>'+(tGroups(t).length ? 'Giao: '+esc(tGroups(t).map(g => grp(g).name).join(", "))+' · ' : '')+'Hạn '+dueTxt(t)+' · '+nd+'/'+P.length+' xong'+(t.fromTodo ? ' · ⏳ từ việc Pending' : '')+'</small></button>' + okBtn(id, t) : '')+'</td>' +
         '<td class="nm">'+esc(nameOf(x.e))+'</td><td class="ph">'+esc(phongOf(t, x.e))+'</td><td class="stc">'+shortSt(x.p)+'</td></tr>';
     });
     if (op) h += '<tr class="xrow tk" style="--tc:'+col+'"><td colspan="4">'+leaderCard(id, t, col)+'</td></tr>';
@@ -904,9 +908,13 @@ function compactHTML(L){
 
 const TASK_COLORS = ["#0b7285", "#c2410c", "#7c3aed", "#15803d", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f", "#9f1239", "#0e7490"];
 const tcol = i => TASK_COLORS[i % TASK_COLORS.length];
+function okBtn(id, t){
+  if (tDone(t)) return "";
+  return '<button class="btn sm okall'+(okAsk === id ? ' ask' : '')+'" data-act="okall" data-id="'+id+'" title="Tự phê duyệt: xác nhận cả việc đã hoàn thành">'+(okAsk === id ? 'Bấm để xác nhận việc đã hoàn thành' : '✓ OK')+'</button>';
+}
 function leaderCard(id, t, col){
   const s = tStat(t), P = parts(t), done = P.filter(x => x.p.state === "done").length;
-  let h = '<div class="card task '+s+(col ? ' tcol' : '')+'" data-card="'+id+'"'+(col ? ' style="--tc:'+col+'"' : '')+'><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+(t.fromTask && T[t.fromTask] ? ' <span class="grp" style="--c:#b08800">↪️ Chuyển tiếp từ việc của '+esc(nameOf(T[t.fromTask].createdBy))+'</span>' : '')+'</div><span class="mut">'+done+'/'+P.length+' người xong</span></div>' +
+  let h = '<div class="card task '+s+(col ? ' tcol' : '')+'" data-card="'+id+'"'+(col ? ' style="--tc:'+col+'"' : '')+'><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+(t.fromTask && T[t.fromTask] ? ' <span class="grp" style="--c:#b08800">↪️ Chuyển tiếp từ việc của '+esc(nameOf(T[t.fromTask].createdBy))+'</span>' : '')+'</div><div class="row"><span class="mut">'+done+'/'+P.length+' người xong</span>'+okBtn(id, t)+'</div></div>' +
     '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dueTxt(t)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   const row = ({ e, k, p }) => {
@@ -1084,6 +1092,7 @@ document.addEventListener("click", async ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, k = b.dataset.k, t = id && T[id];
   if (a !== "del") delAsk = null;
+  if (a !== "okall") okAsk = null;
   if (a === "imp" && importList){ const r = openIcs(importList, "lich-cong-viec"); if (r !== "ios" && r !== "file"){ icsMsg = ""; toast("Hãy mở trang này bằng Safari"); } return; }
   if (a === "impdone"){ importList = null; history.replaceState(null, "", location.pathname); render(); return; }
   if (a === "pick"){ loginErr = ""; const w = whoIs(b.dataset.e);
@@ -1101,7 +1110,7 @@ document.addEventListener("click", async ev => {
   const now = Date.now();
 
   const ownPeer = me.role === "member" && t && t.peer && t.createdBy === me.email;
-  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del"].includes(a)));
+  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del","okall"].includes(a)));
   if ((me.role === "member" && !peerAct) || (me.role === "leader" && ["report","hide","seen","showhid"].includes(a))){
     if (a === "msub"){ msub = b.dataset.v; open = null; render(); return; }
     if (a === "mv"){ mview = b.dataset.v; open = null; render(); scrollTo(0, 0); return; }
@@ -1197,6 +1206,13 @@ document.addEventListener("click", async ev => {
   if (a === "nudgeall" && t){
     const f = {}; parts(t).filter(x => x.p.state === "doing").forEach(x => f["parts."+x.k] = { ...x.p, nudgedAt: now });
     return run(api.patch(id, f, { at:now, by:me.email, t:"nudge", k:"all" }), "Đã nhắc " + Object.keys(f).length + " người");
+  }
+  if (a === "okall" && t){
+    if (okAsk !== id){ okAsk = id; render(); setTimeout(() => { if (okAsk === id){ okAsk = null; render(); } }, 4000); return; }
+    okAsk = null; const f = {};
+    parts(t).forEach(x => { if (x.p.state !== "done"){ const np = { ...x.p, state:"done", doneAt:now }; delete np.note; f["parts."+x.k] = np; } });
+    f.doneAt = now;
+    return run(api.patch(id, f, { at:now, by:me.email, t:"okall" }), "✅ Đã xác nhận hoàn thành cả việc");
   }
   if (a === "del"){ if (delAsk !== id){ delAsk = id; render(); setTimeout(() => { if (delAsk === id){ delAsk = null; render(); } }, 4000); return; }
     delAsk = null; return run(api.del(id), "Đã xoá việc"); }
