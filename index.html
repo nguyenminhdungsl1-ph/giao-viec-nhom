@@ -126,6 +126,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .clist{width:100%;border-collapse:collapse;font-size:14px}
 #hov{position:absolute;z-index:50;max-height:70vh;overflow:auto;border-radius:14px;box-shadow:0 12px 36px rgba(0,40,40,.28);background:#fff}
 #hov>.card{margin:0}
+#hov .hc{border-left:5px solid var(--tc);padding:12px 14px;font-size:14px}
+#hov .hct{font-weight:800;font-size:15px;color:var(--pri,#00695c);margin-bottom:4px}
+#hov .hcm{margin-bottom:8px}#hov .hcg{font-weight:600;margin:4px 0 2px;color:var(--mut)}
+#hov .hcr{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #e3ecea}
+#hov .hs{white-space:nowrap;font-weight:600}#hov .hs.ok{color:#1b6e35}#hov .hs.no{color:#b45309}#hov .hs.late{color:var(--red)}
+#hov .hcf{margin-top:8px;font-size:12px}
 @media (hover:hover) and (pointer:fine){.clist tr.tk[data-tid]{cursor:pointer}.clist tr.tk[data-tid]:hover td{filter:brightness(.97)}}
 .clist th{text-align:left;color:var(--mut);font-weight:600;font-size:13px;padding:8px 6px;border-bottom:2px solid var(--bd)}
 .clist td{padding:6px;border-bottom:1px solid #edf3f2;vertical-align:middle}
@@ -135,6 +141,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:8px}
 .clist tr.pend td{background:#f0faf9}
 .clist tr.tk td{background:color-mix(in srgb,var(--tc) 7%,#fff)}
 .clist tr.tk td:first-child{border-left:5px solid var(--tc)}
+.clist tr.row1{cursor:pointer}.clist tr.row1:hover td{filter:brightness(.96)}
+.clist tr.row1 .tl{font-weight:700;color:var(--pri,#00695c);margin-right:8px}
+.clist td.hn{white-space:nowrap}.clist tr.row1.late td.hn{color:var(--red);font-weight:600}
 .clist tr.tk.first td{border-top:3px solid #fff}
 .clist tr.tk .tl{color:var(--tc)}
 .clist tr.xrow.tk td{background:color-mix(in srgb,var(--tc) 7%,#fff);padding:8px 6px}
@@ -333,7 +342,7 @@ let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRen
 const EV = {};
 let lay = (() => { try { return localStorage.getItem("gv_lay") || "compact"; } catch(e){ return "compact"; } })(); const openT = new Set();
 let fwdFrom = null, okAsk = null, pdAsk = null, rmMode = null, rmAsk = false; const rmSel = new Set();
-let mtab = "tasks", evDel = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
+let mtab = "tasks", evDel = null, evEdit = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
 const sel = { g: new Set(), p: new Set() }, openG = new Set();
 const drafts = {};
@@ -526,8 +535,18 @@ function placeHov(){
   if (!HOVER || !rows.length || !T[hovId] || openT.has(hovId)){ if (el) el.remove(); if (!rows.length) hovId = null; return; }
   if (!el){ el = document.createElement("div"); el.id = "hov"; document.body.appendChild(el); }
   const tb = rows[0].closest("table").getBoundingClientRect(), last = rows[rows.length - 1].getBoundingClientRect();
-  el.innerHTML = leaderCard(hovId, T[hovId], rows[0].dataset.col);
-  el.style.left = (tb.left + scrollX) + "px"; el.style.width = tb.width + "px"; el.style.top = (last.bottom + scrollY + 2) + "px";
+  el.innerHTML = hovCard(hovId, T[hovId], rows[0].dataset.col);
+  el.style.left = (tb.left + scrollX) + "px"; el.style.width = Math.min(tb.width, 420) + "px"; el.style.top = (last.bottom + scrollY + 2) + "px";
+}
+// Bảng tóm tắt ngắn khi đưa chuột: tên việc, giao cho ai, hạn, hoàn thành/chưa
+function hovCard(id, t, col){
+  // Việc chỉ "hoàn thành" khi TẤT CẢ người được giao đã xong; còn 1 người chưa xong là chưa hoàn thành
+  const P = parts(t), all = tDone(t) || (P.length > 0 && P.every(x => x.p.state === "done"));
+  const late = !all && P.some(x => x.p.state !== "done" && dueAt(x.p) < Date.now());
+  return '<div class="hc" style="--tc:'+col+'"><div class="hct">'+esc(t.title)+'</div>' +
+    '<div class="hcm">📅 Hạn: <b>'+dueTxt(t)+'</b></div>' +
+    '<div>'+(all ? '<span class="hs ok">✅ Đã hoàn thành</span>' : '<span class="hs '+(late ? 'late' : 'no')+'">⏳ Chưa hoàn thành'+(late ? ' · quá hạn' : '')+'</span>')+'</div>' +
+    '<div class="mut hcf">Bấm vào tiêu đề để xem đầy đủ</div></div>';
 }
 function hovKeep(){ const el = document.getElementById("hov"), ae = document.activeElement;
   return (open && hovId && open.id.startsWith(hovId + "|")) || (el && ae && el.contains(ae) && /TEXTAREA|INPUT/.test(ae.tagName)) || (!!rmMode && rmMode === hovId); }
@@ -577,6 +596,7 @@ function logHTML(t){
       case "approve": return who + " duyệt xong phần của " + whom;
       case "pdone": return who + " xác nhận " + whom + " đã hoàn thành";
       case "remove": return who + " bỏ " + (x.text ? esc(x.text) : "một số người") + " ra khỏi việc";
+      case "edit": return who + " sửa việc" + (x.text ? ": " + esc(x.text) : "");
       case "okall": return who + " tự phê duyệt: xác nhận cả việc đã hoàn thành";
       case "rework": return who + " yêu cầu " + whom + " làm tiếp, hạn mới " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
       case "extend": return who + " gia hạn cho " + whom + " đến " + (x.dueH ? x.dueH + " " : "") + dmy(x.due);
@@ -648,7 +668,14 @@ function evRow(id, v, now){
     (v.done || evAt(v) < now ? '' : '<button class="btn sm ios'+(v.icalAt ? ' did' : '')+'" data-act="ical" data-id="'+id+'" title="Thêm vào app Lịch của iPhone, có nhắc trước 3 giờ (rơi vào trước 6h sáng thì nhắc lúc 22h30 tối hôm trước) và trước 30 phút" aria-label="Thêm vào Lịch iPhone">'+(v.icalAt ? '✓<span class="lbl"> Đã thêm iPhone</span>' : '📲<span class="lbl"> Lịch iPhone</span>')+'</button>') +
     give + (v.done ? '<button class="btn sm" data-act="evdone" data-v="0" data-id="'+id+'" title="Chuyển lại thành chưa xong">↩︎<span class="lbl"> Hoàn tác</span></button>'
       : '<button class="btn sm okb" data-act="evdone" data-v="1" data-id="'+id+'" aria-label="Xác nhận hoàn thành: '+esc(v.title)+'">OK</button>') +
-    '<button class="btn sm no" data-act="evdel" data-id="'+id+'">'+(evDel === id ? "Xoá?" : "✕")+'</button></div>';
+    '<button class="btn sm" data-act="evedit" data-id="'+id+'" title="Sửa nội dung, ngày, giờ" aria-label="Sửa: '+esc(v.title)+'">✏️<span class="lbl"> Sửa</span></button>' +
+    '<button class="btn sm no" data-act="evdel" data-id="'+id+'">'+(evDel === id ? "Xoá?" : "✕")+'</button></div>' +
+    (evEdit === id ? '<div class="form" style="margin:4px 0 10px"><b>✏️ Sửa '+(isTodo(v) ? 'việc Pending' : 'lịch')+'</b>' +
+      '<label>'+(isTodo(v) ? 'Nội dung việc' : 'Nội dung')+'<input data-d="ee-t-'+id+'" value="'+esc(dval("ee-t-"+id, v.title))+'"></label>' +
+      '<div class="row2"><label>'+(isTodo(v) ? 'Ngày phải xong' : 'Ngày')+'<input type="date" data-d="ee-d-'+id+'" value="'+esc(dval("ee-d-"+id, v.date))+'"></label>' +
+      '<label>'+(isTodo(v) ? 'Giờ phải xong' : 'Giờ')+'<input type="time" data-d="ee-h-'+id+'" value="'+esc(dval("ee-h-"+id, hm(v)))+'"></label></div>' +
+      (v.icalAt && !v.done ? '<p class="mut" style="margin:6px 0 0">Mục này đã thêm vào Lịch iPhone. Nếu đổi ngày giờ, nhớ xoá lịch cũ trong iPhone rồi bấm 📲 thêm lại.</p>' : '') +
+      '<div class="acts"><button class="btn ok" data-act="evsave" data-id="'+id+'">Lưu</button><button class="btn" data-act="evedit" data-id="'+id+'">Huỷ</button></div></div>' : '');
 }
 // Chia lịch sắp tới theo: Tuần này (đến hết Chủ nhật), Tháng này, Năm nay, Năm sau trở đi
 function periodOf(date){
@@ -931,18 +958,20 @@ function shortSt(p){
     '<span class="pill p-doing">Chưa hoàn thành</span>';
 }
 function compactHTML(L){
-  const rank = { pend:0, late:1, today:2, soon:3, doing:4, done:5 };
-  let h = '<div class="card ct"><table class="clist"><thead><tr><th>Tiêu đề</th><th>Tên</th><th>Phòng</th><th>Trạng thái</th></tr></thead><tbody>';
-  L.forEach(([id, t], idx) => { const col = tcol(idx);
-    const P = parts(t).slice().sort((a,b) => rank[st(a.p)] - rank[st(b.p)]), nd = P.filter(x => x.p.state === "done").length, op = openT.has(id);
-    P.forEach((x, i) => {
-      h += '<tr class="tk '+(i === 0 ? 'first ' : '')+st(x.p)+'" data-tid="'+id+'" data-col="'+col+'" style="--tc:'+col+'">' +
-        '<td class="tc">'+(i === 0 ? '<button class="tl" data-act="xt" data-id="'+id+'" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'<small>'+(tGroups(t).length ? 'Giao: '+esc(tGroups(t).map(g => grp(g).name).join(", "))+' · ' : '')+'Hạn '+dueTxt(t)+' · '+nd+'/'+P.length+' xong'+(t.fromTodo ? ' · ⏳ từ việc Pending' : '')+'</small></button>' + okBtn(id, t) : '')+'</td>' +
-        '<td class="nm">'+esc(nameOf(x.e))+'</td><td class="ph">'+esc(phongOf(t, x.e))+'</td><td class="stc">'+shortSt(x.p)+'</td></tr>';
-    });
-    if (op) h += '<tr class="xrow tk" style="--tc:'+col+'"><td colspan="4">'+leaderCard(id, t, col)+'</td></tr>';
+  // Mỗi việc 1 dòng: Tên việc – Hạn – Hoàn thành/Chưa hoàn thành. Bấm vào dòng để mở chi tiết (có tên cán bộ).
+  const n = Date.now();
+  let h = '<div class="card ct"><table class="clist"><thead><tr><th>Tên việc</th><th>Hạn</th><th>Trạng thái</th></tr></thead><tbody>';
+  L.forEach(([id, t], idx) => { const col = tcol(idx), op = openT.has(id), P = parts(t);
+    const all = tDone(t) || (P.length > 0 && P.every(x => x.p.state === "done"));
+    const late = !all && P.some(x => x.p.state !== "done" && dueAt(x.p) < n);
+    const same = P.every(x => x.p.due === t.due && (x.p.dueH || "") === (t.dueH || ""));
+    h += '<tr class="tk first row1'+(late ? ' late' : '')+'" data-act="xt" data-id="'+id+'" style="--tc:'+col+'">' +
+      '<td class="tc"><span class="tl" aria-expanded="'+op+'">'+(op ? '▾ ' : '▸ ')+esc(t.title)+'</span>'+okBtn(id, t)+'</td>' +
+      '<td class="hn">'+dueTxt(t)+(same ? '' : '<small class="mut"> · có gia hạn riêng</small>')+'</td>' +
+      '<td class="stc">'+(all ? '<span class="pill p-done">✅ Hoàn thành</span>' : '<span class="pill '+(late ? 'p-late' : 'p-doing')+'">'+(late ? '🔴 Chưa hoàn thành · quá hạn' : '⏳ Chưa hoàn thành')+'</span>')+'</td></tr>';
+    if (op) h += '<tr class="xrow tk" style="--tc:'+col+'"><td colspan="3">'+leaderCard(id, t, col)+'</td></tr>';
   });
-  return h + '</tbody></table></div><p class="mut" style="margin:-4px 0 10px">'+(HOVER ? 'Đưa chuột vào một việc để xem chi tiết (duyệt, yêu cầu làm tiếp, gia hạn, nhắc). Bấm vào tiêu đề để ghim chi tiết mở sẵn.' : 'Bấm vào tiêu đề để mở chi tiết: duyệt, yêu cầu làm tiếp, gia hạn, nhắc.')+'</p>';
+  return h + '</tbody></table></div><p class="mut" style="margin:-4px 0 10px">Bấm vào một việc để mở chi tiết: người được giao, duyệt, yêu cầu làm tiếp, gia hạn, nhắc, sửa.</p>';
 }
 
 const TASK_COLORS = ["#0b7285", "#c2410c", "#7c3aed", "#15803d", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f", "#9f1239", "#0e7490"];
@@ -956,6 +985,12 @@ function leaderCard(id, t, col){
   let h = '<div class="card task '+s+(col ? ' tcol' : '')+'" data-card="'+id+'"'+(col ? ' style="--tc:'+col+'"' : '')+'><div class="row between"><div class="row">'+toTags(t)+(t.fromTodo ? ' <span class="grp" style="--c:#b08800">⏳ Từ việc Pending của bạn</span>' : '')+(t.fromTask && T[t.fromTask] ? ' <span class="grp" style="--c:#b08800">↪️ Chuyển tiếp từ việc của '+esc(nameOf(T[t.fromTask].createdBy))+'</span>' : '')+'</div><div class="row"><span class="mut">'+done+'/'+P.length+' người xong</span>'+okBtn(id, t)+'</div></div>' +
     '<div class="tt">'+esc(t.title)+'</div><div class="mut">Giao '+when(t.createdAt)+' · Hạn ban đầu '+dueTxt(t)+(t.doneAt ? ' · Hoàn thành '+when(t.doneAt) : '')+'</div>' +
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
+  if (open && open.id === id+"|edit"){ const eo = "te-"+id;
+    h += '<div class="form"><b>✏️ Sửa việc đã giao</b><label>Tên công việc<textarea data-d="'+eo+'-t" rows="2">'+esc(dval(eo+"-t", t.title))+'</textarea></label>' +
+      (tDone(t) ? '' : '<div class="row2"><label>Hạn hoàn thành<input type="date" data-d="'+eo+'-d" value="'+esc(dval(eo+"-d", t.due))+'"></label><label>Giờ<input type="time" data-d="'+eo+'-h" value="'+esc(dval(eo+"-h", t.dueH || "17:00"))+'"></label></div>' +
+        '<p class="mut" style="margin:6px 0 0">Nếu đổi hạn: áp dụng cho tất cả người <b>chưa hoàn thành</b>. Người đã xong giữ nguyên.</p>') +
+      '<div class="acts"><button class="btn ok" data-act="tedit" data-id="'+id+'">Lưu thay đổi</button><button class="btn" data-act="close">Huỷ</button></div></div>';
+  }
   const row = ({ e, k, p }) => {
     const s2 = st(p), oid = id+"|"+k, rm = rmMode === id; let h = "";
     h += '<div class="mem'+(s2 === "done" ? ' ok' : '')+(rm && rmSel.has(k) ? ' sel' : '')+'"><div class="row between">'+(rm ? '<label class="rm"><input type="checkbox" data-act="rmtg" data-id="'+id+'" data-k="'+k+'"'+(rmSel.has(k) ? ' checked' : '')+'><span class="nm">'+esc(nameOf(e))+'</span></label>' : '<span class="nm">'+esc(nameOf(e))+'</span>')+stPill(p)+'</div>' +
@@ -995,6 +1030,7 @@ function leaderCard(id, t, col){
       '<div class="acts"><button class="btn sm no'+(rmAsk ? ' ask' : '')+'" data-act="rmgo" data-id="'+id+'"'+(n ? '' : ' disabled')+'>'+(rmAsk ? 'Bấm lần nữa để bỏ '+n+' người' : '✂️ Bỏ '+n+' người đã chọn')+'</button><button class="btn sm" data-act="rmoff">Huỷ</button></div></div>';
   } else if (open2 > 1) h += '<div class="acts"><button class="btn sm" data-act="nudgeall" data-id="'+id+'">🔔 Nhắc tất cả '+open2+' người chưa báo cáo</button></div>';
   h += logHTML(t) + '<div class="acts" style="justify-content:flex-end">' + (tDone(t) ? '' : '<button class="btn sm" data-act="tical" data-id="'+id+'">📲 Thêm vào lịch điện thoại</button>') +
+    '<button class="btn sm" data-act="open" data-t="tedit" data-id="'+id+'" data-k="edit">✏️ Sửa việc</button>' +
     (P.length > 1 && rmMode !== id ? '<button class="btn sm" data-act="rmon" data-id="'+id+'">✂️ Bớt người</button>' : '') +
     '<button class="btn sm no" data-act="del" data-id="'+id+'">'+(delAsk === id ? "Bấm lần nữa để xoá" : "🗑 Xoá việc")+'</button></div></div>';
   return h;
@@ -1171,7 +1207,7 @@ document.addEventListener("click", async ev => {
   const now = Date.now();
 
   const ownPeer = me.role === "member" && t && t.peer && t.createdBy === me.email;
-  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del","okall","pdone","rmon","rmoff","rmtg","rmgo"].includes(a)));
+  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del","okall","pdone","rmon","rmoff","rmtg","rmgo","tedit"].includes(a)));
   if ((me.role === "member" && !peerAct) || (me.role === "leader" && ["report","hide","seen","showhid"].includes(a))){
     if (a === "msub"){ msub = b.dataset.v; open = null; render(); return; }
     if (a === "mv"){ mview = b.dataset.v; open = null; render(); scrollTo(0, 0); return; }
@@ -1239,6 +1275,19 @@ document.addEventListener("click", async ev => {
     return run(api.evAdd(v), "Đã thêm việc, hạn " + time + " " + dmy(date));
   }
   if (a === "evdone" && EV[id]){ const dn = b.dataset.v === "1"; return run(api.evPatch(id, { done: dn, doneAt: dn ? now : null }), dn ? (EV[id].kind === "todo" ? "✅ Đã hoàn thành việc" : "✅ Đã xác nhận hoàn thành") : "Đã chuyển lại thành chưa xong"); }
+  if (a === "evedit" && EV[id]){ evEdit = evEdit === id ? null : id; ["t","d","h"].forEach(x => delete drafts["ee-"+x+"-"+id]); render(); return; }
+  if (a === "evsave" && EV[id]){
+    const v0 = EV[id], g = x => { const el = document.querySelector('[data-d="ee-'+x+'-'+id+'"]'); return el ? el.value : ""; };
+    const title = g("t").trim().slice(0, 300), date = g("d"), time = g("h") || hm(v0);
+    if (!title){ toast("Nội dung không được để trống"); return; } if (!date){ toast("Chọn ngày"); return; }
+    const f = { title, date, time };
+    if (date !== v0.date || time !== hm(v0)){ // đổi giờ: nhắc lại từ đầu theo giờ mới
+      const v = { date, time }, d = evAt(v) - now;
+      Object.assign(f, { n4: now >= remind1(v), n30: d <= M30, nDue: false, nag: "", icalAt: null });
+    }
+    ["t","d","h"].forEach(x => delete drafts["ee-"+x+"-"+id]); evEdit = null;
+    return run(api.evPatch(id, f), "✏️ Đã lưu");
+  }
   if (a === "evdel" && EV[id]){ if (evDel !== id){ evDel = id; render(); setTimeout(() => { if (evDel === id){ evDel = null; render(); } }, 4000); return; }
     evDel = null; return run(api.evDel(id), "Đã xoá"); }
   if (a === "view"){ view = b.dataset.v; open = null; if (view !== "new"){ fromTodo = null; fwdFrom = null; } render(); return; }
@@ -1274,6 +1323,22 @@ document.addEventListener("click", async ev => {
     parts(t).forEach(x => { if (x.p.state !== "done"){ const np = { ...x.p, state:"done", doneAt:now }; delete np.note; f["parts."+x.k] = np; } });
     f.doneAt = now;
     return run(api.patch(id, f, { at:now, by:me.email, t:"okall" }), "✅ Đã xác nhận hoàn thành cả việc");
+  }
+  if (a === "tedit" && t){
+    const eo = "te-"+id, g = x => { const el = document.querySelector('[data-d="'+eo+'-'+x+'"]'); return el ? el.value : ""; };
+    const title = g("t").trim().replace(/\s+/g, " ").slice(0, 300), due = g("d"), dueH = g("h") || t.dueH || "17:00";
+    if (!title){ toast("Tên công việc không được để trống"); return; }
+    const f = {}, ch = [];
+    if (title !== t.title){ f.title = title; ch.push("tên: \u201c" + t.title + "\u201d → \u201c" + title + "\u201d"); }
+    if (!tDone(t) && due && (due !== t.due || dueH !== (t.dueH || "17:00"))){
+      if (new Date(due + "T" + dueH).getTime() < now){ toast("Hạn mới đã qua, chọn ngày giờ sau hiện tại"); return; }
+      f.due = due; f.dueH = dueH; const np = {};
+      Object.entries(t.parts || {}).forEach(([pk, pv]) => { np[pk] = pv.state === "done" ? pv : Object.assign({}, pv, { due, dueH }); });
+      f.parts = np; ch.push("hạn → " + dueH + " " + dmy(due));
+    }
+    if (!ch.length){ open = null; render(); toast("Không có gì thay đổi"); return; }
+    ["t","d","h"].forEach(x => delete drafts[eo+"-"+x]); open = null;
+    return run(api.patch(id, f, { at:now, by:me.email, t:"edit", text: ch.join("; ").slice(0, 400) }), "✏️ Đã lưu thay đổi");
   }
   if (a === "rmon" && t){ rmMode = id; rmSel.clear(); rmAsk = false; open = null; render(); return; }
   if (a === "rmoff"){ rmMode = null; rmSel.clear(); rmAsk = false; render(); return; }
