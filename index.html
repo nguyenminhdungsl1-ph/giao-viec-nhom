@@ -74,6 +74,7 @@ label>input,label>select,label>textarea{width:100%;margin-top:4px}
 .mem.ok .nm{color:#1b6e35}
 .mem .rm{display:flex;align-items:center;gap:8px;cursor:pointer}.mem .rm input{width:20px;height:20px;margin:0;accent-color:var(--red)}
 .mem.sel{background:#fff5f5;border-radius:10px;padding:10px}
+.ro{background:#fff8e1;border:1px solid #ffe08a;border-radius:10px;padding:8px 10px;margin-top:8px}.form .ro label.rm{display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;margin:8px 0;font-weight:600;color:var(--fg)}.form .ro label.rm input{width:20px!important;height:20px;margin:0;flex:none;accent-color:var(--ok)}
 .rmbar{background:#fff5f5;border:1px solid #ffc9c9;border-radius:10px;padding:10px;margin-top:8px}
 .rep{background:#e6f4f3;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:15px;white-space:pre-wrap}
 .rep.note{background:#fff6d6}
@@ -341,6 +342,7 @@ const T = {};
 let pickE = null, me = null, api = null, bootErr = "", loginErr = "", pendingRender = false;
 const EV = {};
 let lay = (() => { try { return localStorage.getItem("gv_lay") || "compact"; } catch(e){ return "compact"; } })(); const openT = new Set();
+let roSel = null; // khôi phục: những người đã xong được chọn để mở lại
 let fwdFrom = null, okAsk = null, pdAsk = null, rmMode = null, rmAsk = false; const rmSel = new Set();
 let mtab = "tasks", evDel = null, evEdit = null, icsMsg = "", fromTodo = null, mview = "mine", msub = "lead";
 let view = null, gFilter = "all", open = null, delAsk = null, showHidden = false;
@@ -987,8 +989,13 @@ function leaderCard(id, t, col){
     (t.desc ? '<div class="desc">'+esc(t.desc)+'</div>' : '');
   if (open && open.id === id+"|edit"){ const eo = "te-"+id;
     h += '<div class="form"><b>✏️ Sửa việc đã giao</b><label>Tên công việc<textarea data-d="'+eo+'-t" rows="2">'+esc(dval(eo+"-t", t.title))+'</textarea></label>' +
-      (tDone(t) ? '' : '<div class="row2"><label>Hạn hoàn thành<input type="date" data-d="'+eo+'-d" value="'+esc(dval(eo+"-d", t.due))+'"></label><label>Giờ<input type="time" data-d="'+eo+'-h" value="'+esc(dval(eo+"-h", t.dueH || "17:00"))+'"></label></div>' +
-        '<p class="mut" style="margin:6px 0 0">Nếu đổi hạn: áp dụng cho tất cả người <b>chưa hoàn thành</b>. Người đã xong giữ nguyên.</p>') +
+      (() => { const P0 = parts(t), dn = P0.filter(x => x.p.state === "done"), allD = tDone(t);
+        if (!roSel || roSel.id !== id) roSel = { id, s: new Set(allD ? dn.map(x => x.k) : []) };
+        const dd = allD || dueAt(t) < Date.now() ? addDays(today(), 2) : t.due;
+        return '<div class="row2"><label>'+(allD ? 'Hạn mới (khi khôi phục)' : 'Hạn hoàn thành')+'<input type="date" data-d="'+eo+'-d" value="'+esc(dval(eo+"-d", dd))+'"></label><label>Giờ<input type="time" data-d="'+eo+'-h" value="'+esc(dval(eo+"-h", t.dueH || "17:00"))+'"></label></div>' +
+          (dn.length ? '<div class="ro"><b>🔄 Khôi phục (mở lại) cho người đã hoàn thành:</b>' + dn.map(x => '<label class="rm"><input type="checkbox" data-act="rotg" data-id="'+id+'" data-k="'+x.k+'"'+(roSel.s.has(x.k) ? ' checked' : '')+'><span>'+esc(nameOf(x.e))+'</span></label>').join("") +
+            '<div class="mut">Người được tích sẽ chuyển lại thành <b>chưa hoàn thành</b> với hạn mới ở trên và nhận thông báo làm tiếp. Báo cáo cũ vẫn giữ trong lịch sử.</div></div>' : '') +
+          (allD ? '' : '<p class="mut" style="margin:6px 0 0">Hạn mới áp dụng cho tất cả người <b>chưa hoàn thành</b> (và người được tích khôi phục).</p>'); })() +
       '<div class="acts"><button class="btn ok" data-act="tedit" data-id="'+id+'">Lưu thay đổi</button><button class="btn" data-act="close">Huỷ</button></div></div>';
   }
   const row = ({ e, k, p }) => {
@@ -1200,14 +1207,14 @@ document.addEventListener("click", async ev => {
     try { await api.login(e, p); pickE = null; } catch(err){ loginErr = "Sai mật khẩu hoặc tài khoản chưa được tạo trong Firebase."; render(); } return; }
   if (a === "logout"){ fwdFrom = null; pickE = null; mview = "mine"; msub = "lead"; fromTodo = null; view = null; mtab = "tasks"; open = null; gFilter = "all"; showHidden = false; return api.logout(); }
   if (a === "open"){ open = { id: id+"|"+k, t: b.dataset.t }; render(); const f = document.querySelector(".form textarea"); if (f) f.focus(); return; }
-  if (a === "close"){ open = null; render(); return; }
+  if (a === "close"){ open = null; roSel = null; render(); return; }
   if (a === "tg"){ const g = b.dataset.g, el = b.closest(".gi"); openG.has(g) ? openG.delete(g) : openG.add(g);
     el.classList.toggle("open", openG.has(g)); b.setAttribute("aria-expanded", openG.has(g)); return; }
   if (!me) return;
   const now = Date.now();
 
   const ownPeer = me.role === "member" && t && t.peer && t.createdBy === me.email;
-  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del","okall","pdone","rmon","rmoff","rmtg","rmgo","tedit"].includes(a)));
+  const peerAct = me.role === "member" && (a === "create" || (ownPeer && ["approve","rework","extend","nudge","nudgeall","del","okall","pdone","rmon","rmoff","rmtg","rmgo","tedit","rotg"].includes(a)));
   if ((me.role === "member" && !peerAct) || (me.role === "leader" && ["report","hide","seen","showhid"].includes(a))){
     if (a === "msub"){ msub = b.dataset.v; open = null; render(); return; }
     if (a === "mv"){ mview = b.dataset.v; open = null; render(); scrollTo(0, 0); return; }
@@ -1324,20 +1331,26 @@ document.addEventListener("click", async ev => {
     f.doneAt = now;
     return run(api.patch(id, f, { at:now, by:me.email, t:"okall" }), "✅ Đã xác nhận hoàn thành cả việc");
   }
+  if (a === "rotg" && t){ if (!roSel || roSel.id !== id) roSel = { id, s: new Set() }; roSel.s.has(k) ? roSel.s.delete(k) : roSel.s.add(k); render(); return; }
   if (a === "tedit" && t){
     const eo = "te-"+id, g = x => { const el = document.querySelector('[data-d="'+eo+'-'+x+'"]'); return el ? el.value : ""; };
     const title = g("t").trim().replace(/\s+/g, " ").slice(0, 300), due = g("d"), dueH = g("h") || t.dueH || "17:00";
     if (!title){ toast("Tên công việc không được để trống"); return; }
     const f = {}, ch = [];
     if (title !== t.title){ f.title = title; ch.push("tên: \u201c" + t.title + "\u201d → \u201c" + title + "\u201d"); }
-    if (!tDone(t) && due && (due !== t.due || dueH !== (t.dueH || "17:00"))){
+    const ro = roSel && roSel.id === id ? [...roSel.s].filter(pk => (t.parts[pk] || {}).state === "done") : [];
+    const dueCh = due && (due !== t.due || dueH !== (t.dueH || "17:00"));
+    if (due && (dueCh || ro.length)){
       if (new Date(due + "T" + dueH).getTime() < now){ toast("Hạn mới đã qua, chọn ngày giờ sau hiện tại"); return; }
       f.due = due; f.dueH = dueH; const np = {};
-      Object.entries(t.parts || {}).forEach(([pk, pv]) => { np[pk] = pv.state === "done" ? pv : Object.assign({}, pv, { due, dueH }); });
+      Object.entries(t.parts || {}).forEach(([pk, pv]) => {
+        if (ro.includes(pk)) np[pk] = Object.assign({}, pv, { state:"doing", due, dueH, doneAt:null, reworkAt:now, seenRework:false, note:"Việc được khôi phục, cần làm tiếp. Hạn mới " + dueH + " " + dmy(due) });
+        else np[pk] = pv.state === "done" ? pv : Object.assign({}, pv, { due, dueH }); });
       f.parts = np; ch.push("hạn → " + dueH + " " + dmy(due));
+      if (ro.length){ f.doneAt = null; ch.push("khôi phục cho " + ro.map(pk => nameOf((parts(t).find(x => x.k === pk) || {}).e)).join(", ")); }
     }
     if (!ch.length){ open = null; render(); toast("Không có gì thay đổi"); return; }
-    ["t","d","h"].forEach(x => delete drafts[eo+"-"+x]); open = null;
+    ["t","d","h"].forEach(x => delete drafts[eo+"-"+x]); open = null; roSel = null;
     return run(api.patch(id, f, { at:now, by:me.email, t:"edit", text: ch.join("; ").slice(0, 400) }), "✏️ Đã lưu thay đổi");
   }
   if (a === "rmon" && t){ rmMode = id; rmSel.clear(); rmAsk = false; open = null; render(); return; }
